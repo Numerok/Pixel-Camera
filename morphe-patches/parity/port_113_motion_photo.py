@@ -1,4 +1,4 @@
-"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.1) bytecode hooks.
+"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.2) bytecode hooks.
 
 All 6 features are independently gated via TomteInitHelper.isPatchEnabled(key):
   - motion_photo_audio
@@ -26,6 +26,7 @@ MOTION_PHOTO_FLAG_ROUTES = (
 
 MOTION_PHOTO_CLASSES2_RELOCATE = (
     "ohi.smali",
+    "oha.smali",
     "omz.smali",
     "omp.smali",
 )
@@ -403,8 +404,9 @@ def _patch_rapid_shots(decoded):
 
     # 3. omz.c: for normal Motion Photos (this.z == 1), finalize instead of cancelling on
     #    STATIC_SCENE_OR_NO_BETTER_FRAME / START_TOO_CLOSE_TO_SHUTTER / TOO_SHORT.
+    omz = decoded / "smali_classes2/omz.smali"
     replace_once(
-        decoded / "smali_classes2/omz.smali",
+        omz,
         "    :cond_9\n"
         "    if-eqz v0, :cond_a\n\n"
         "    if-nez v1, :cond_a\n\n"
@@ -427,6 +429,37 @@ def _patch_rapid_shots(decoded):
         ".method public final c(Lomw;JLona;)V",
     )
 
+    # 4. omz.b: bypass Lonh auto-trimming loop when custom length or rapid-shot retention is active.
+    replace_once(
+        omz,
+        "    :cond_1\n"
+        "    iget-object v11, p0, Lomz;->m:Ljava/util/List;",
+        "    :cond_1\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->shouldDisableAutoTrim()Z\n\n"
+        "    move-result v11\n\n"
+        "    if-eqz v11, :tomte_b_trim\n\n"
+        "    goto :cond_3\n\n"
+        "    :tomte_b_trim\n"
+        "    iget-object v11, p0, Lomz;->m:Ljava/util/List;",
+        ".method public final b()J",
+    )
+
+    # 5. omz.f: bypass Lonh auto-trimming loop post-shutter when custom length or rapid-shot retention is active.
+    replace_once(
+        omz,
+        "    :cond_1\n"
+        "    iget-object p0, p0, Lomz;->m:Ljava/util/List;",
+        "    :cond_1\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->shouldDisableAutoTrim()Z\n\n"
+        "    move-result v1\n\n"
+        "    if-eqz v1, :tomte_f_trim\n\n"
+        "    sget-object p0, Lylm;->a:Lylm;\n\n"
+        "    goto :goto_0\n\n"
+        "    :tomte_f_trim\n"
+        "    iget-object p0, p0, Lomz;->m:Ljava/util/List;",
+        ".method private final f(Lqsz;)Lymt;",
+    )
+
 
 def _patch_continuous_metadata(decoded):
     # 1. ohl.<init>: rotate session UUID when a new Photo session opens.
@@ -440,11 +473,20 @@ def _patch_continuous_metadata(decoded):
         ".method public constructor <init>(",
     )
 
-    # 2. ohi.b: read package-private Lohk.d/e inside default-package Lohi helper to avoid IllegalAccessError.
+    # 2. oha.run: snapshot active sessionId onto each Lohk at capture start (avoids async rotation race).
+    replace_once(
+        decoded / "smali_classes2/oha.smali",
+        "    invoke-direct/range {v0 .. v23}, Lohk;-><init>(Lrfe;Lreq;Lomw;Lret;Lojj;JLzwb;JILpci;Lpch;Lpcf;Loiv;Lzwb;Lzwb;Lzwb;Lwkh;ZLzvp;Lzwb;Lymt;)V",
+        "    invoke-direct/range {v0 .. v23}, Lohk;-><init>(Lrfe;Lreq;Lomw;Lret;Lojj;JLzwb;JILpci;Lpch;Lpcf;Loiv;Lzwb;Lzwb;Lzwb;Lwkh;ZLzvp;Lzwb;Lymt;)V\n\n"
+        f"    invoke-static {{v0}}, {MOTION_HELPER}->bindSessionId(Ljava/lang/Object;)V",
+        ".method public final run()V",
+    )
+
+    # 3. ohi.b: read package-private Lohk.d/e inside default-package Lohi helper to avoid IllegalAccessError.
     ohi = decoded / "smali_classes2/ohi.smali"
     ohi_helper = (
         "\n\n.method private static tomteWriteContinuousMeta(Lhat;Lohk;)V\n"
-        "    .locals 7\n\n"
+        "    .locals 8\n\n"
         "    if-eqz p0, :cond_ret\n\n"
         "    if-eqz p1, :cond_ret\n\n"
         "    :try_start_0\n"
@@ -456,8 +498,10 @@ def _patch_continuous_metadata(decoded):
         "    iget-wide v1, v0, Lojj;->c:J\n\n"
         "    iget-wide v3, v0, Lojj;->d:J\n\n"
         "    iget-wide v5, p1, Lohk;->e:J\n\n"
+        f"    invoke-static {{p1}}, {MOTION_HELPER}->getSessionIdFor(Ljava/lang/Object;)Ljava/lang/String;\n\n"
+        "    move-result-object v7\n\n"
         "    move-object v0, p0\n\n"
-        f"    invoke-static/range {{v0 .. v6}}, {MOTION_HELPER}->writeContinuousMetadata(Lhat;JJJ)V\n"
+        f"    invoke-static/range {{v0 .. v7}}, {MOTION_HELPER}->writeContinuousMetadata(Lhat;JJJLjava/lang/String;)V\n"
         "    :try_end_0\n"
         "    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0\n\n"
         "    goto :goto_ret\n\n"
@@ -520,8 +564,29 @@ def _patch_photo_stabilization(decoded):
     init_helper.write_text(source[:start] + new_body + source[end:], encoding="utf-8")
 
 
+def patch_shutter_sound(decoded):
+    """Unlock Camera sounds toggle on Japanese / regional SKUs when disable_shutter_sound is enabled."""
+    vac = Path(decoded) / "smali/vac.smali"
+    source = vac.read_text(encoding="utf-8")
+    if '"disable_shutter_sound"' in source:
+        return
+    replace_once(
+        vac,
+        "    invoke-static {}, Landroid/hardware/Camera;->getNumberOfCameras()I",
+        '    const-string v0, "disable_shutter_sound"\n\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n\n"
+        "    move-result v0\n\n"
+        "    if-eqz v0, :cond_stock_shutter\n\n"
+        "    const/4 v0, 0x1\n\n"
+        "    return v0\n\n"
+        "    :cond_stock_shutter\n"
+        "    invoke-static {}, Landroid/hardware/Camera;->getNumberOfCameras()I",
+        ".method public final i()Z",
+    )
+
+
 def patch_motion_photo(decoded):
-    """Install TomteMotionPhotoHelper and apply all 6 Motion Photo Suite hooks."""
+    """Install TomteMotionPhotoHelper and apply all 6 Motion Photo Suite hooks + shutter sound unlock."""
     decoded = Path(decoded)
     _install_helper(decoded)
     _patch_audio(decoded)
@@ -530,6 +595,7 @@ def patch_motion_photo(decoded):
     _patch_rapid_shots(decoded)
     _patch_continuous_metadata(decoded)
     _patch_photo_stabilization(decoded)
+    patch_shutter_sound(decoded)
     # Wire ksv flag routes when patch_disabled_capture_features has already run.
     ksv = decoded / "smali_classes2/ksv.smali"
     if ksv.exists() and ":check_other_capture_flags" in ksv.read_text(encoding="utf-8"):

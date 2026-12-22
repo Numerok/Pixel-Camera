@@ -27,9 +27,22 @@
 
 .field private static volatile sActiveSamplerRef:Ljava/lang/ref/WeakReference;
 .field private static volatile sSessionId:Ljava/lang/String;
+.field private static final sShotSessionIds:Ljava/util/WeakHashMap;
 
 
 # direct methods
+.method static constructor <clinit>()V
+    .locals 1
+
+    new-instance v0, Ljava/util/WeakHashMap;
+
+    invoke-direct {v0}, Ljava/util/WeakHashMap;-><init>()V
+
+    sput-object v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sShotSessionIds:Ljava/util/WeakHashMap;
+
+    return-void
+.end method
+
 .method private constructor <init>()V
     .locals 0
 
@@ -1041,6 +1054,69 @@
     return-wide v0
 .end method
 
+.method public static shouldDisableAutoTrim()Z
+    .locals 3
+
+    :try_start_0
+    invoke-static {}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->isRapidRetentionEnabled()Z
+
+    move-result v0
+
+    const/4 v1, 0x1
+
+    if-eqz v0, :cond_check_len
+
+    return v1
+
+    :cond_check_len
+    const-string v0, "motion_photo_length"
+
+    invoke-static {v0}, Lcom/google/android/patch/cameralooks/TomteInitHelper;->isPatchEnabled(Ljava/lang/String;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_false
+
+    const-string v0, "pref_motion_photo_pre_key"
+
+    const-string v2, "stock"
+
+    invoke-static {v0, v2}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->getStringPref(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_check_post
+
+    return v1
+
+    :cond_check_post
+    const-string v0, "pref_motion_photo_post_key"
+
+    invoke-static {v0, v2}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->getStringPref(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v2, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_false
+
+    return v1
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
+    :cond_false
+    const/4 v0, 0x0
+
+    return v0
+.end method
+
 .method public static getStabilizationMode()Ljava/lang/String;
     .locals 3
 
@@ -1375,27 +1451,185 @@
     return v0
 .end method
 
-.method public static rotateSessionId()V
-    .locals 1
+.method public static declared-synchronized rotateSessionId()V
+    .locals 2
+
+    const-class v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;
+
+    monitor-enter v0
 
     :try_start_0
     invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
 
-    move-result-object v0
+    move-result-object v1
 
-    invoke-virtual {v0}, Ljava/util/UUID;->toString()Ljava/lang/String;
+    invoke-virtual {v1}, Ljava/util/UUID;->toString()Ljava/lang/String;
 
-    move-result-object v0
+    move-result-object v1
 
-    sput-object v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sSessionId:Ljava/lang/String;
+    sput-object v1, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sSessionId:Ljava/lang/String;
     :try_end_0
     .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    goto :goto_done
+
+    :catchall_0
+    move-exception v1
+
+    monitor-exit v0
+
+    throw v1
 
     :catch_0
+    :goto_done
+    monitor-exit v0
+
     return-void
 .end method
 
-.method public static writeContinuousMetadata(Lhat;JJJ)V
+.method public static declared-synchronized bindSessionId(Ljava/lang/Object;)V
+    .locals 4
+
+    const-class v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;
+
+    monitor-enter v0
+
+    if-nez p0, :cond_have_tok
+
+    monitor-exit v0
+
+    return-void
+
+    :cond_have_tok
+    :try_start_0
+    sget-object v1, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sSessionId:Ljava/lang/String;
+
+    if-nez v1, :cond_have_sid
+
+    invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
+
+    move-result-object v1
+
+    invoke-virtual {v1}, Ljava/util/UUID;->toString()Ljava/lang/String;
+
+    move-result-object v1
+
+    sput-object v1, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sSessionId:Ljava/lang/String;
+
+    :cond_have_sid
+    sget-object v2, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sShotSessionIds:Ljava/util/WeakHashMap;
+
+    invoke-virtual {v2, p0, v1}, Ljava/util/WeakHashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    goto :goto_done
+
+    :catchall_0
+    move-exception v1
+
+    monitor-exit v0
+
+    throw v1
+
+    :catch_0
+    move-exception v1
+
+    :try_start_1
+    const-string v2, "TomteMP"
+
+    const-string v3, "bindSessionId failed"
+
+    invoke-static {v2, v3, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
+
+    :goto_done
+    monitor-exit v0
+
+    return-void
+.end method
+
+.method public static declared-synchronized getSessionIdFor(Ljava/lang/Object;)Ljava/lang/String;
+    .locals 4
+
+    const-class v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;
+
+    monitor-enter v0
+
+    if-eqz p0, :cond_fallback
+
+    :try_start_0
+    sget-object v1, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sShotSessionIds:Ljava/util/WeakHashMap;
+
+    invoke-virtual {v1, p0}, Ljava/util/WeakHashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object v1
+
+    check-cast v1, Ljava/lang/String;
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+    .catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+    if-eqz v1, :cond_fallback
+
+    monitor-exit v0
+
+    return-object v1
+
+    :cond_fallback
+    :try_start_1
+    sget-object v1, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sSessionId:Ljava/lang/String;
+
+    if-nez v1, :cond_have_sid
+
+    invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
+
+    move-result-object v1
+
+    invoke-virtual {v1}, Ljava/util/UUID;->toString()Ljava/lang/String;
+
+    move-result-object v1
+
+    sput-object v1, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sSessionId:Ljava/lang/String;
+    :try_end_1
+    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :catch_0
+    .catchall {:try_start_1 .. :try_end_1} :catchall_0
+
+    :cond_have_sid
+    monitor-exit v0
+
+    return-object v1
+
+    :catchall_0
+    move-exception v1
+
+    monitor-exit v0
+
+    throw v1
+
+    :catch_0
+    move-exception v1
+
+    :try_start_2
+    const-string v2, "TomteMP"
+
+    const-string v3, "getSessionIdFor failed"
+
+    invoke-static {v2, v3, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    sget-object v1, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sSessionId:Ljava/lang/String;
+    :try_end_2
+    .catchall {:try_start_2 .. :try_end_2} :catchall_0
+
+    monitor-exit v0
+
+    return-object v1
+.end method
+
+.method public static writeContinuousMetadata(Lhat;JJJLjava/lang/String;)V
     .locals 4
 
     if-nez p0, :cond_have_args
@@ -1415,9 +1649,18 @@
     return-void
 
     :cond_patch_on
-    sget-object v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sSessionId:Ljava/lang/String;
+    move-object v0, p7
 
     if-nez v0, :cond_have_sid
+
+    const/4 v0, 0x0
+
+    invoke-static {v0}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->getSessionIdFor(Ljava/lang/Object;)Ljava/lang/String;
+
+    move-result-object v0
+
+    :cond_have_sid
+    if-nez v0, :cond_sid_ready
 
     invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
 
@@ -1429,7 +1672,7 @@
 
     sput-object v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sSessionId:Ljava/lang/String;
 
-    :cond_have_sid
+    :cond_sid_ready
     const-string v1, "http://ns.google.com/photos/1.0/camera/"
 
     const-string v2, "MotionPhotoSessionId"

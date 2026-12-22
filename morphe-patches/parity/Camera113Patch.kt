@@ -300,3 +300,10 @@ val motionPhotoContinuousMetadataPatch = featureTogglePatch(
     description = "Injects session ID and exact CLOCK_BOOTTIME clip boundary timestamps into Motion Photo XMP metadata for seamless gallery playback.",
     featureKey = "motion_photo_continuous_metadata",
 )
+
+@Suppress("unused")
+val disableShutterSoundPatch = featureTogglePatch(
+    name = "Allow disabling shutter sound",
+    description = "Unlocks the Camera sounds toggle in Settings on Japanese and regional-locked Pixel SKUs so shutter sound can be turned off.",
+    featureKey = "disable_shutter_sound",
+)

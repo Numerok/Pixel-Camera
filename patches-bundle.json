@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T18:39:00",
-  "description": "Pixel Camera 11.3 (v1.2.1): Fix continuous Motion Photo XMP IllegalAccessError, hook regular Motion Photo resolution/bitrate encoder path, fix Motion Photo audio session lifecycle with diagnostics, and upgrade stabilization to 3-way Camera default (EIS + OIS) / Optical only (OIS) / Off with upgrade-safe migration.",
-  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.2.1/morphe-patches-pixelcamera-1.2.1.mpp",
+  "created_at": "2026-12-22T19:02:00",
+  "description": "Pixel Camera 11.3 (v1.2.2): Disable Motion Photo Lonh auto-trimming when custom length or rapid-shot retention is active, fix async MotionPhotoSessionId race with per-shot WeakHashMap binding, and add individual toggle to unlock Camera sounds on Japanese/regional-locked Pixel SKUs.",
+  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.2.2/morphe-patches-pixelcamera-1.2.2.mpp",
   "signature_download_url": "",
-  "version": "1.2.1"
+  "version": "1.2.2"
 }

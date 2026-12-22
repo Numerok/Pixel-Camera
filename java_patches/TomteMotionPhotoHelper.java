@@ -5,6 +5,7 @@ import android.util.Log;
 import android.util.Size;
 import java.lang.ref.WeakReference;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * Runtime helper for the modular Motion Photo Suite (Pixel Camera 11.3).
@@ -38,6 +39,7 @@ public final class TomteMotionPhotoHelper {
     private static final long LONGSHOT_AUDIO_GRACE_US = 666_666L;
 
     private static volatile String sSessionId;
+    private static final WeakHashMap<Object, String> sShotSessionIds = new WeakHashMap<>();
     private static volatile WeakReference<Object> sActiveSamplerRef;
 
     private TomteMotionPhotoHelper() {
@@ -323,6 +325,26 @@ public final class TomteMotionPhotoHelper {
         return Math.max(DEFAULT_TOTAL_MAX_US, total);
     }
 
+    public static boolean shouldDisableAutoTrim() {
+        try {
+            if (isRapidRetentionEnabled()) {
+                return true;
+            }
+            if (TomteInitHelper.isPatchEnabled(PATCH_LENGTH)) {
+                String pre = getStringPref(PREF_PRE, "stock");
+                if (!"stock".equals(pre)) {
+                    return true;
+                }
+                String post = getStringPref(PREF_POST, "stock");
+                if (!"stock".equals(post)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     // ---- Stabilization ----
 
     public static String getStabilizationMode() {
@@ -406,14 +428,55 @@ public final class TomteMotionPhotoHelper {
 
     // ---- Continuous Playback XMP Metadata ----
 
-    public static void rotateSessionId() {
+    public static synchronized void rotateSessionId() {
         try {
             sSessionId = UUID.randomUUID().toString();
         } catch (Throwable ignored) {
         }
     }
 
-    public static void writeContinuousMetadata(Object xmp, long clipStartUs, long clipEndUs, long shutterUs) {
+    public static synchronized void bindSessionId(Object token) {
+        if (token == null) {
+            return;
+        }
+        try {
+            String sid = sSessionId;
+            if (sid == null) {
+                sid = UUID.randomUUID().toString();
+                sSessionId = sid;
+            }
+            sShotSessionIds.put(token, sid);
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "bindSessionId failed", t);
+        }
+    }
+
+    public static synchronized String getSessionIdFor(Object token) {
+        try {
+            if (token != null) {
+                String bound = sShotSessionIds.get(token);
+                if (bound != null) {
+                    return bound;
+                }
+            }
+            String sid = sSessionId;
+            if (sid == null) {
+                sid = UUID.randomUUID().toString();
+                sSessionId = sid;
+            }
+            return sid;
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "getSessionIdFor failed", t);
+            return sSessionId;
+        }
+    }
+
+    public static void writeContinuousMetadata(
+            Object xmp,
+            long clipStartUs,
+            long clipEndUs,
+            long shutterUs,
+            String sessionId) {
         try {
             if (xmp == null) {
                 return;
@@ -421,13 +484,16 @@ public final class TomteMotionPhotoHelper {
             if (!TomteInitHelper.isPatchEnabled(PATCH_CONTINUOUS_META)) {
                 return;
             }
-            String sessionId = sSessionId;
-            if (sessionId == null) {
-                sessionId = UUID.randomUUID().toString();
-                sSessionId = sessionId;
+            String sid = sessionId;
+            if (sid == null) {
+                sid = getSessionIdFor(null);
+            }
+            if (sid == null) {
+                sid = UUID.randomUUID().toString();
+                sSessionId = sid;
             }
             // In 11.3 smali (called from default-package Lohi helper after reading Lohk.d/e):
-            // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoSessionId", sessionId);
+            // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoSessionId", sid);
             // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoClipStartUs", Long.valueOf(clipStartUs));
             // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoClipEndUs", Long.valueOf(clipEndUs));
             // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoShutterUs", Long.valueOf(shutterUs));
