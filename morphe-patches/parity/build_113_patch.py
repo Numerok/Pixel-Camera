@@ -41,7 +41,7 @@ STOCK_PACKAGE = "com.google.android.GoogleCamera"
 MORPHE_PACKAGE = "com.google.android.GoogleCamera.morphe"
 ENG_PACKAGE = "com.google.android.GoogleCameraEng"
 STOCK_VERSION = "11.3.038.1025013078.20"
-PATCH_VERSION = "1.1.6"
+PATCH_VERSION = "1.1.7"
 LOOKS_LIBRARY = "lib/arm64-v8a/libpropatcher.so"
 DEX_DIRS = {
     "classes.dex": "smali",
@@ -455,7 +455,7 @@ def build(args):
         with ZipFile(bundle_path, "w", compression=ZIP_DEFLATED, compresslevel=6) as bundle:
             bundle.writestr("META-INF/MANIFEST.MF", "\r\n".join([
                 "Manifest-Version: 1.0", f"Name: Pixel Camera {PATCH_VERSION}", f"Version: {PATCH_VERSION}",
-                "Source: https://github.com/akshayykadam/Pixel-Camera", "Author: Akshay Kadam",
+                "Source: https://github.com/Numerok/Pixel-Camera", "Author: Akshay Kadam / Numerok",
                 "License: GPLv3", "Patcher-Version: 1.8.0", "", "",
             ]))
             with ZipFile(patch_jar) as code:

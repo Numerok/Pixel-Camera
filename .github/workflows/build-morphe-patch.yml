@@ -1,57 +1,66 @@
-name: Build Morphe Patch Package
+name: Publish Morphe Patch Release
 
 on:
-  push:
-    paths:
-      - 'morphe-patches/**'
-      - '.github/workflows/build-morphe-patch.yml'
   workflow_dispatch:
-  release:
-    types: [published]
+    inputs:
+      tag:
+        description: 'Release tag (defaults to version in patches-bundle.json)'
+        required: false
+        default: ''
+  push:
+    tags:
+      - '[0-9]*.[0-9]*.[0-9]*'
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+
+permissions:
+  contents: write
 
 jobs:
-  build-mpp:
+  publish-release:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Java JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Grant Execute Permission for Gradlew
+      - name: Resolve Version and Bundle
+        id: meta
         run: |
-          if [ -f "morphe-patches/gradlew" ]; then
-            chmod +x morphe-patches/gradlew
+          VERSION=$(python3 -c 'import json; print(json.load(open("patches-bundle.json"))["version"])')
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+              TAG="${{ github.ref_name }}"
+            else
+              TAG="$VERSION"
+            fi
           fi
-
-      - name: Build Morphe Patch Package (.mpp)
-        env:
-          GITHUB_ACTOR: ${{ github.actor }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        working-directory: morphe-patches
-        run: |
-          if [ -f "./gradlew" ]; then
-            ./gradlew buildAndroid --no-daemon || ./gradlew :patches:buildAndroid --no-daemon || ./gradlew build --no-daemon
-          else
-            gradle buildAndroid --no-daemon || gradle :patches:buildAndroid --no-daemon || gradle build --no-daemon || true
+          MPP_FILE="morphe-patches-pixelcamera-${VERSION}.mpp"
+          if [ ! -f "$MPP_FILE" ]; then
+            echo "Error: Expected bundle $MPP_FILE not found in repository root."
+            exit 1
           fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "mpp=$MPP_FILE" >> "$GITHUB_OUTPUT"
 
       - name: Upload .mpp Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: morphe-patches-pixelcamera
-          path: morphe-patches/**/build/libs/*.mpp
-          if-no-files-found: warn
+          name: morphe-patches-pixelcamera-${{ steps.meta.outputs.version }}
+          path: |
+            ${{ steps.meta.outputs.mpp }}
+            patches-list.json
+            patches-bundle.json
 
-      - name: Attach .mpp to Release
-        if: github.event_name == 'release'
+      - name: Create or Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: morphe-patches/**/build/libs/*.mpp
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Pixel Camera v${{ steps.meta.outputs.version }}
+          generate_release_notes: true
+          files: |
+            ${{ steps.meta.outputs.mpp }}
+            patches-list.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
