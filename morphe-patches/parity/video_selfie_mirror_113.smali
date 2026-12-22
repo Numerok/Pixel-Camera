@@ -14,11 +14,13 @@
 .field private static final MSG_RELEASE:I = 0x2
 .field private static final QUAD_COORDS:[F
 .field private static final TAG:Ljava/lang/String; = "TomteVideoMirror"
-.field private static final VERTEX_SHADER_ES2:Ljava/lang/String; = "attribute vec2 aPosition;\nattribute vec2 aTexCoord;\nuniform mat4 uTexMatrix;\nuniform vec2 uFlipScale;\nvarying vec2 vTexCoord;\nvoid main() {\n    gl_Position = vec4(aPosition * uFlipScale, 0.0, 1.0);\n    vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;\n}\n"
-.field private static final VERTEX_SHADER_ES3:Ljava/lang/String; = "#version 300 es\nin vec2 aPosition;\nin vec2 aTexCoord;\nuniform mat4 uTexMatrix;\nuniform vec2 uFlipScale;\nout vec2 vTexCoord;\nvoid main() {\n    gl_Position = vec4(aPosition * uFlipScale, 0.0, 1.0);\n    vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;\n}\n"
+.field private static final VERTEX_SHADER_ES2:Ljava/lang/String; = "attribute vec2 aPosition;\nattribute vec2 aTexCoord;\nuniform vec2 uFlipScale;\nvarying vec2 vTexCoord;\nvoid main() {\n    gl_Position = vec4(aPosition * uFlipScale, 0.0, 1.0);\n    vTexCoord = vec2(aTexCoord.x, 1.0 - aTexCoord.y);\n}\n"
+.field private static final VERTEX_SHADER_ES3:Ljava/lang/String; = "#version 300 es\nin vec2 aPosition;\nin vec2 aTexCoord;\nuniform vec2 uFlipScale;\nout vec2 vTexCoord;\nvoid main() {\n    gl_Position = vec4(aPosition * uFlipScale, 0.0, 1.0);\n    vTexCoord = vec2(aTexCoord.x, 1.0 - aTexCoord.y);\n}\n"
 
 
 # instance fields
+.field private mClockOffsetNs:J
+.field private mClockOffsetSet:Z
 .field private volatile mClosed:Z
 .field private mEglContext:Landroid/opengl/EGLContext;
 .field private mEglDisplay:Landroid/opengl/EGLDisplay;
@@ -573,7 +575,7 @@
     if-eqz v2, :finally_init
 
     if-eqz v9, :build_es2_prog
-    const-string v2, "#version 300 es\nin vec2 aPosition;\nin vec2 aTexCoord;\nuniform mat4 uTexMatrix;\nuniform vec2 uFlipScale;\nout vec2 vTexCoord;\nvoid main() {\n    gl_Position = vec4(aPosition * uFlipScale, 0.0, 1.0);\n    vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;\n}\n"
+    const-string v2, "#version 300 es\nin vec2 aPosition;\nin vec2 aTexCoord;\nuniform vec2 uFlipScale;\nout vec2 vTexCoord;\nvoid main() {\n    gl_Position = vec4(aPosition * uFlipScale, 0.0, 1.0);\n    vTexCoord = vec2(aTexCoord.x, 1.0 - aTexCoord.y);\n}\n"
     const-string v3, "#version 300 es\n#extension GL_OES_EGL_image_external_essl3 : require\nprecision highp float;\nuniform samplerExternalOES uTexture;\nin vec2 vTexCoord;\nout vec4 fragColor;\nvoid main() {\n    fragColor = texture(uTexture, vTexCoord);\n}\n"
     invoke-static {v2, v3}, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->buildProgram(Ljava/lang/String;Ljava/lang/String;)I
     move-result v2
@@ -581,7 +583,7 @@
     if-nez v2, :prog_ready
 
     :build_es2_prog
-    const-string v2, "attribute vec2 aPosition;\nattribute vec2 aTexCoord;\nuniform mat4 uTexMatrix;\nuniform vec2 uFlipScale;\nvarying vec2 vTexCoord;\nvoid main() {\n    gl_Position = vec4(aPosition * uFlipScale, 0.0, 1.0);\n    vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;\n}\n"
+    const-string v2, "attribute vec2 aPosition;\nattribute vec2 aTexCoord;\nuniform vec2 uFlipScale;\nvarying vec2 vTexCoord;\nvoid main() {\n    gl_Position = vec4(aPosition * uFlipScale, 0.0, 1.0);\n    vTexCoord = vec2(aTexCoord.x, 1.0 - aTexCoord.y);\n}\n"
     const-string v3, "#extension GL_OES_EGL_image_external : require\nprecision highp float;\nuniform samplerExternalOES uTexture;\nvarying vec2 vTexCoord;\nvoid main() {\n    gl_FragColor = texture2D(uTexture, vTexCoord);\n}\n"
     invoke-static {v2, v3}, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->buildProgram(Ljava/lang/String;Ljava/lang/String;)I
     move-result v2
@@ -696,9 +698,8 @@
     invoke-virtual {p1}, Landroid/graphics/SurfaceTexture;->updateTexImage()V
     invoke-virtual {p1}, Landroid/graphics/SurfaceTexture;->getTimestamp()J
     move-result-wide v8
-
-    iget-object v1, p0, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->mTexMatrix:[F
-    invoke-virtual {p1, v1}, Landroid/graphics/SurfaceTexture;->getTransformMatrix([F)V
+    invoke-direct {p0, v8, v9}, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->normalizeTimestampNs(J)J
+    move-result-wide v8
 
     invoke-direct {p0}, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->readOrientationDegrees()I
     move-result v1
@@ -735,13 +736,6 @@
 
     iget v4, p0, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->mLocFlipScale:I
     invoke-static {v4, v1, v2}, Landroid/opengl/GLES20;->glUniform2f(IFF)V
-
-    iget v1, p0, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->mLocTexMatrix:I
-    const/4 v2, 0x1
-    const/4 v3, 0x0
-    iget-object v4, p0, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->mTexMatrix:[F
-    const/4 v5, 0x0
-    invoke-static/range {v1 .. v5}, Landroid/opengl/GLES20;->glUniformMatrix4fv(IIZ[FI)V
 
     iget-object v6, p0, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->mQuadBuffer:Ljava/nio/FloatBuffer;
     const/4 v1, 0x0
@@ -787,6 +781,54 @@
     const-string v2, "Frame relay skipped"
     invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
     return-void
+.end method
+
+.method private normalizeTimestampNs(J)J
+    .locals 8
+
+    const-wide/16 v0, 0x0
+    cmp-long v2, p1, v0
+    if-gtz v2, :check_offset
+    invoke-static {}, Ljava/lang/System;->nanoTime()J
+    move-result-wide v0
+    return-wide v0
+
+    :check_offset
+    iget-boolean v0, p0, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->mClockOffsetSet:Z
+    if-nez v0, :apply_offset
+
+    invoke-static {}, Ljava/lang/System;->nanoTime()J
+    move-result-wide v0
+    invoke-static {}, Landroid/os/SystemClock;->elapsedRealtimeNanos()J
+    move-result-wide v2
+
+    sub-long v4, p1, v0
+    invoke-static {v4, v5}, Ljava/lang/Math;->abs(J)J
+    move-result-wide v4
+
+    sub-long v6, p1, v2
+    invoke-static {v6, v7}, Ljava/lang/Math;->abs(J)J
+    move-result-wide v6
+
+    cmp-long v4, v4, v6
+    if-lez v4, :already_mono
+
+    sub-long v2, v2, v0
+    iput-wide v2, p0, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->mClockOffsetNs:J
+    goto :mark_set
+
+    :already_mono
+    const-wide/16 v2, 0x0
+    iput-wide v2, p0, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->mClockOffsetNs:J
+
+    :mark_set
+    const/4 v0, 0x1
+    iput-boolean v0, p0, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->mClockOffsetSet:Z
+
+    :apply_offset
+    iget-wide v0, p0, Lcom/google/android/patch/cameralooks/TomteVideoMirrorRelay;->mClockOffsetNs:J
+    sub-long v0, p1, v0
+    return-wide v0
 .end method
 
 .method private readOrientationDegrees()I

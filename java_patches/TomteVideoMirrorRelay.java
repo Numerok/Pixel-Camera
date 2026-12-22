@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Message;
 import android.os.Process;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.Size;
 import android.view.Surface;
@@ -51,12 +52,11 @@ public final class TomteVideoMirrorRelay
     private static final String VERTEX_SHADER_ES2 =
             "attribute vec2 aPosition;\n"
                     + "attribute vec2 aTexCoord;\n"
-                    + "uniform mat4 uTexMatrix;\n"
                     + "uniform vec2 uFlipScale;\n"
                     + "varying vec2 vTexCoord;\n"
                     + "void main() {\n"
                     + "    gl_Position = vec4(aPosition * uFlipScale, 0.0, 1.0);\n"
-                    + "    vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;\n"
+                    + "    vTexCoord = vec2(aTexCoord.x, 1.0 - aTexCoord.y);\n"
                     + "}\n";
 
     private static final String FRAGMENT_SHADER_ES2 =
@@ -72,12 +72,11 @@ public final class TomteVideoMirrorRelay
             "#version 300 es\n"
                     + "in vec2 aPosition;\n"
                     + "in vec2 aTexCoord;\n"
-                    + "uniform mat4 uTexMatrix;\n"
                     + "uniform vec2 uFlipScale;\n"
                     + "out vec2 vTexCoord;\n"
                     + "void main() {\n"
                     + "    gl_Position = vec4(aPosition * uFlipScale, 0.0, 1.0);\n"
-                    + "    vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;\n"
+                    + "    vTexCoord = vec2(aTexCoord.x, 1.0 - aTexCoord.y);\n"
                     + "}\n";
 
     private static final String FRAGMENT_SHADER_ES3 =
@@ -109,7 +108,8 @@ public final class TomteVideoMirrorRelay
     private final int mHeight;
     private final boolean mIsHdr;
     private final Object mOrientationObservable; // Luvs; in 11.3
-    private final float[] mTexMatrix = new float[16];
+    private boolean mClockOffsetSet = false;
+    private long mClockOffsetNs = 0L;
     private final CountDownLatch mInitLatch = new CountDownLatch(1);
     private final CountDownLatch mReleaseLatch = new CountDownLatch(1);
 
@@ -123,7 +123,6 @@ public final class TomteVideoMirrorRelay
     private int mTexId = 0;
     private int mLocPosition = -1;
     private int mLocTexCoord = -1;
-    private int mLocTexMatrix = -1;
     private int mLocFlipScale = -1;
     private int mLocTexture = -1;
     private FloatBuffer mQuadBuffer;
@@ -357,7 +356,6 @@ public final class TomteVideoMirrorRelay
 
             mLocPosition = GLES20.glGetAttribLocation(mProgram, "aPosition");
             mLocTexCoord = GLES20.glGetAttribLocation(mProgram, "aTexCoord");
-            mLocTexMatrix = GLES20.glGetUniformLocation(mProgram, "uTexMatrix");
             mLocFlipScale = GLES20.glGetUniformLocation(mProgram, "uFlipScale");
             mLocTexture = GLES20.glGetUniformLocation(mProgram, "uTexture");
 
@@ -395,8 +393,7 @@ public final class TomteVideoMirrorRelay
         }
         try {
             st.updateTexImage();
-            long timestampNs = st.getTimestamp();
-            st.getTransformMatrix(mTexMatrix);
+            long timestampNs = normalizeTimestampNs(st.getTimestamp());
 
             int deg = readOrientationDegrees();
             float flipX = (deg % 180 == 0) ? -1.0f : 1.0f;
@@ -407,7 +404,6 @@ public final class TomteVideoMirrorRelay
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
             GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, mTexId);
             GLES20.glUniform1i(mLocTexture, 0);
-            GLES20.glUniformMatrix4fv(mLocTexMatrix, 1, false, mTexMatrix, 0);
             GLES20.glUniform2f(mLocFlipScale, flipX, flipY);
 
             mQuadBuffer.position(0);
@@ -428,6 +424,23 @@ public final class TomteVideoMirrorRelay
         } catch (Throwable t) {
             Log.w(TAG, "Frame relay skipped", t);
         }
+    }
+
+    private long normalizeTimestampNs(long rawTs) {
+        if (rawTs <= 0L) {
+            return System.nanoTime();
+        }
+        if (!mClockOffsetSet) {
+            long monoNow = System.nanoTime();
+            long bootNow = SystemClock.elapsedRealtimeNanos();
+            if (Math.abs(rawTs - monoNow) <= Math.abs(rawTs - bootNow)) {
+                mClockOffsetNs = 0L;
+            } else {
+                mClockOffsetNs = bootNow - monoNow;
+            }
+            mClockOffsetSet = true;
+        }
+        return rawTs - mClockOffsetNs;
     }
 
     private int readOrientationDegrees() {
