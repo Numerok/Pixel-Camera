@@ -1,6 +1,7 @@
 """Settings rows for controls supplied by the 11.3 port."""
 
 from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
 
 from port_113_features import HELPER, HELPER_PACKAGE, PHOTO_VIEWER, replace_once
 
@@ -43,6 +44,286 @@ RESTART_TUNING_KEYS = (
     "pref_video_bitrate_key",
     "pref_video_stabilization_mode_key",
 )
+
+# Native Android string resources injected into res/values/strings.xml (default EN)
+# and res/values-ru/strings.xml (RU). Resolved via Resources.getIdentifier -> getString.
+SETTINGS_STRINGS = (
+    ("tomte_lut_intensity", "Intensity", "Интенсивность"),
+    ("tomte_lut_intensity_slider_desc", "Intensity %1$d", "Интенсивность %1$d"),
+    ("tomte_pref_photo_viewer_title", "Photo viewer", "Просмотр фото"),
+    ("tomte_pref_photo_viewer_default", "Google Photos (default)", "Google Фото (по умолчанию)"),
+    (
+        "tomte_pref_photo_viewer_desc",
+        "Choose the app that opens photos and videos from the camera thumbnail",
+        "Выберите приложение для открытия фото и видео из миниатюры камеры",
+    ),
+    ("tomte_pref_custom_looks_title", "Custom looks", "Пользовательские стили"),
+    (
+        "tomte_pref_custom_looks_empty",
+        "Add color looks for Camera Looks and photos",
+        "Добавить цветовые стили (.cube) для Камеры и фото",
+    ),
+    (
+        "tomte_pref_custom_looks_count_fmt",
+        "%1$d added · Rename or remove looks",
+        "Добавлено: %1$d · Переименуйте или удалите стили",
+    ),
+    ("tomte_pref_max_brightness_title", "Max display brightness", "Максимальная яркость экрана"),
+    (
+        "tomte_pref_max_brightness_desc",
+        "Set display backlight to 100% in viewfinder for accurate low-light exposure preview",
+        "Устанавливать яркость подсветки на 100% в видоискателе для точной оценки экспозиции",
+    ),
+    ("tomte_cat_advanced_photo", "Advanced photo settings", "Расширенные настройки фото"),
+    ("tomte_pref_jpeg_quality_title", "JPEG Quality", "Качество JPEG"),
+    ("tomte_pref_jpeg_quality_l0", "Maximum (100%)", "Максимальное (100%)"),
+    ("tomte_pref_jpeg_quality_l1", "High (98%)", "Высокое (98%)"),
+    ("tomte_pref_jpeg_quality_l2", "Camera default (95%)", "По умолчанию (95%)"),
+    (
+        "tomte_pref_jpeg_quality_d0",
+        "Keeps the most detail and uses the most storage.",
+        "Сохраняет максимум деталей, но занимает больше места.",
+    ),
+    (
+        "tomte_pref_jpeg_quality_d1",
+        "Keeps more detail with a smaller file than Maximum.",
+        "Сохраняет больше деталей при меньшем размере файла, чем Максимальное.",
+    ),
+    (
+        "tomte_pref_jpeg_quality_d2",
+        "Uses the camera’s usual JPEG settings.",
+        "Использует стандартные настройки JPEG камеры.",
+    ),
+    ("tomte_pref_photo_nr_title", "Photo noise reduction", "Шумоподавление фото"),
+    ("tomte_pref_photo_nr_l0", "Camera default", "По умолчанию"),
+    ("tomte_pref_photo_nr_l1", "Light", "Лёгкое"),
+    ("tomte_pref_photo_nr_l2", "Off", "Выкл."),
+    (
+        "tomte_pref_photo_nr_d0",
+        "Uses the camera’s usual smoothing.",
+        "Использует стандартное сглаживание камеры.",
+    ),
+    (
+        "tomte_pref_photo_nr_d1",
+        "Gently smooths noise in flat areas of saved photos while preserving edges.",
+        "Мягко сглаживает шум на однородных участках фото, сохраняя контуры.",
+    ),
+    (
+        "tomte_pref_photo_nr_d2",
+        "Keeps more texture. Noise may be more visible, especially in low light.",
+        "Сохраняет больше текстур. Шум может быть заметнее, особенно при слабом освещении.",
+    ),
+    ("tomte_pref_photo_sharp_title", "Photo sharpness", "Резкость фото"),
+    ("tomte_pref_photo_sharp_l0", "Camera default", "По умолчанию"),
+    ("tomte_pref_photo_sharp_l1", "Natural", "Естественная"),
+    ("tomte_pref_photo_sharp_l2", "Soft", "Мягкая"),
+    (
+        "tomte_pref_photo_sharp_d0",
+        "Uses the camera’s usual sharpening.",
+        "Использует стандартное повышение резкости камеры.",
+    ),
+    (
+        "tomte_pref_photo_sharp_d1",
+        "Softens hard outlines slightly.",
+        "Слегка смягчает жёсткие контуры.",
+    ),
+    (
+        "tomte_pref_photo_sharp_d2",
+        "Softens hard outlines for a gentler look.",
+        "Сильнее смягчает контуры для более мягкой картинки.",
+    ),
+    ("tomte_pref_focal_cycle_title", "More zoom choices at 1×", "Доп. фокусные расстояния на 1×"),
+    (
+        "tomte_pref_focal_cycle_desc",
+        "Tap 1× again to switch between three framings (24, 28, and 35 mm).",
+        "Повторное нажатие 1× переключает между тремя фокусными расстояниями (24, 28 и 35 мм).",
+    ),
+    ("tomte_pref_uncompressed_raw_title", "Uncompressed RAW", "RAW без сжатия"),
+    (
+        "tomte_pref_uncompressed_raw_desc",
+        "Saves larger, uncompressed DNG files when on and smaller, compressed files when off. Applies when RAW capture is enabled.",
+        "Сохраняет более крупные несжатые файлы DNG при включении и сжатые при выключении. Действует при съёмке в RAW.",
+    ),
+    ("tomte_pref_raw_folder_title", "Separate folder for RAW photos", "Отдельная папка для RAW"),
+    (
+        "tomte_pref_raw_folder_desc",
+        "Saves RAW photos in Pictures/Raw so you can manage them separately.",
+        "Сохраняет RAW-фото в Pictures/Raw для отдельного управления ими.",
+    ),
+    ("tomte_cat_advanced_video", "Advanced video settings", "Расширенные настройки видео"),
+    ("tomte_pref_video_sharp_title", "Video sharpness", "Резкость видео"),
+    ("tomte_pref_video_sharp_l0", "Camera default", "По умолчанию"),
+    ("tomte_pref_video_sharp_l1", "Fast", "Быстрая"),
+    ("tomte_pref_video_sharp_l2", "Off", "Выкл."),
+    (
+        "tomte_pref_video_sharp_d0",
+        "Uses the camera’s usual sharpening.",
+        "Использует стандартное повышение резкости камеры.",
+    ),
+    (
+        "tomte_pref_video_sharp_d1",
+        "Uses the camera’s faster sharpening mode.",
+        "Использует более быстрый режим повышения резкости.",
+    ),
+    (
+        "tomte_pref_video_sharp_d2",
+        "Turns off added sharpening where supported.",
+        "Отключает дополнительную резкость, где это поддерживается.",
+    ),
+    ("tomte_pref_video_nr_title", "Video noise reduction", "Шумоподавление видео"),
+    ("tomte_pref_video_nr_l0", "Camera default", "По умолчанию"),
+    ("tomte_pref_video_nr_l1", "Fast", "Быстрое"),
+    ("tomte_pref_video_nr_l2", "Off", "Выкл."),
+    (
+        "tomte_pref_video_nr_d0",
+        "Uses the camera’s usual smoothing.",
+        "Использует стандартное сглаживание камеры.",
+    ),
+    (
+        "tomte_pref_video_nr_d1",
+        "Uses the camera’s faster smoothing mode.",
+        "Использует более быстрый режим сглаживания.",
+    ),
+    (
+        "tomte_pref_video_nr_d2",
+        "Turns off added smoothing where supported. Grain may be more visible.",
+        "Отключает дополнительное сглаживание, где это поддерживается. Зернистость может быть заметнее.",
+    ),
+    ("tomte_pref_video_quality_title", "Video quality", "Качество видео"),
+    ("tomte_pref_video_quality_l0", "Camera default", "По умолчанию"),
+    ("tomte_pref_video_quality_l1", "High", "Высокое"),
+    ("tomte_pref_video_quality_l2", "Ultra", "Ультра"),
+    (
+        "tomte_pref_video_quality_d0",
+        "Uses the camera’s usual recording quality and file size.",
+        "Использует стандартное качество записи и размер файла.",
+    ),
+    (
+        "tomte_pref_video_quality_d1",
+        "Keeps more detail in motion and uses more storage.",
+        "Сохраняет больше деталей в движении и занимает больше места.",
+    ),
+    (
+        "tomte_pref_video_quality_d2",
+        "Uses the highest available quality setting and the most storage.",
+        "Использует максимальный доступный битрейт и занимает больше всего места.",
+    ),
+    ("tomte_pref_video_stab_title", "Video stabilization", "Стабилизация видео"),
+    ("tomte_pref_video_stab_l0", "Camera default", "По умолчанию"),
+    ("tomte_pref_video_stab_l1", "Lens only", "Только оптика (OIS)"),
+    ("tomte_pref_video_stab_l2", "Off", "Выкл."),
+    (
+        "tomte_pref_video_stab_d0",
+        "Uses the stabilization mode selected in the camera.",
+        "Использует режим стабилизации, выбранный в камере.",
+    ),
+    (
+        "tomte_pref_video_stab_d1",
+        "Uses the lens to reduce shake where supported.",
+        "Использует оптическую стабилизацию объектива, где это поддерживается.",
+    ),
+    (
+        "tomte_pref_video_stab_d2",
+        "Turns off shake reduction where supported.",
+        "Отключает стабилизацию изображения, где это поддерживается.",
+    ),
+    ("tomte_pref_video_selfie_mirror_title", "Save selfie videos as previewed", "Сохранять селфи-видео как на экране"),
+    (
+        "tomte_pref_video_selfie_mirror_desc",
+        "Save front camera videos mirrored as they appear on screen.",
+        "Сохранять видео с фронтальной камеры в зеркальном отображении, как на превью.",
+    ),
+    ("tomte_pref_ts_enabled_title", "Photo timestamp", "Водяной знак на фото"),
+    (
+        "tomte_pref_ts_enabled_desc",
+        "Stamp saved photos with the details you choose",
+        "Добавлять выбранные данные на сохранённые фотографии",
+    ),
+    ("tomte_pref_ts_model_title", "Phone model", "Модель телефона"),
+    ("tomte_pref_ts_date_title", "Date", "Дата"),
+    ("tomte_pref_ts_time_title", "Time", "Время"),
+    ("tomte_pref_ts_look_title", "Look name", "Название стиля"),
+    ("tomte_pref_ts_date_fmt_title", "Date format", "Формат даты"),
+    ("tomte_pref_ts_date_fmt_l0", "System default", "Системный"),
+    ("tomte_pref_ts_date_fmt_l1", "10/12/26 (DD/MM/YY)", "10/12/26 (ДД/ММ/ГГ)"),
+    ("tomte_pref_ts_date_fmt_l2", "12/10/26 (MM/DD/YY)", "12/10/26 (ММ/ДД/ГГ)"),
+    ("tomte_pref_ts_date_fmt_l3", "2026-12-10 (YYYY-MM-DD)", "2026-12-10 (ГГГГ-ММ-ДД)"),
+    ("tomte_pref_ts_date_fmt_l4", "10 Dec 2026 (DD Mon YYYY)", "10 дек 2026 (Д МММ ГГГГ)"),
+    (
+        "tomte_pref_ts_date_fmt_d0",
+        "Uses your device’s default full date format.",
+        "Использует стандартный полный формат даты устройства.",
+    ),
+    (
+        "tomte_pref_ts_date_fmt_d1",
+        "Short day/month/year format (e.g. 10/12/26).",
+        "Короткий формат день/месяц/год (например, 10/12/26).",
+    ),
+    (
+        "tomte_pref_ts_date_fmt_d2",
+        "Short month/day/year format (e.g. 12/10/26).",
+        "Короткий формат месяц/день/год (например, 12/10/26).",
+    ),
+    (
+        "tomte_pref_ts_date_fmt_d3",
+        "ISO year-month-day format (e.g. 2026-12-10).",
+        "Формат ISO год-месяц-день (например, 2026-12-10).",
+    ),
+    (
+        "tomte_pref_ts_date_fmt_d4",
+        "Compact day, month, and year format (e.g. 10 Dec 2026).",
+        "Компактный формат день, месяц и год (например, 10 дек 2026).",
+    ),
+    ("tomte_pref_ts_sig_title", "Custom signature", "Своя подпись"),
+    (
+        "tomte_pref_ts_sig_desc",
+        "Optional name or signature at the end",
+        "Необязательное имя или подпись в конце",
+    ),
+    ("tomte_cat_about", "About", "О приложении"),
+    ("tomte_pref_about_version_fmt", "version %1$s (v%2$s)", "версия %1$s (v%2$s)"),
+)
+
+_EN_BY_NAME = {name: en for name, en, _ in SETTINGS_STRINGS}
+
+
+def android_xml_str(value):
+    escaped = xml_escape(value)
+    return escaped.replace("'", "\\'").replace('"', '\\"')
+
+
+def smali_str(value):
+    out = []
+    for ch in value:
+        code = ord(ch)
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == '"':
+            out.append('\\"')
+        elif ch == "\n":
+            out.append("\\n")
+        elif 0x20 <= code <= 0x7E:
+            out.append(ch)
+        else:
+            out.append(f"\\u{code:04x}")
+    return "".join(out)
+
+
+def _append_strings_xml(path, entries):
+    if path.exists():
+        text = path.read_text(encoding="utf-8")
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        text = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
+    extra = []
+    for sname, svalue in entries:
+        if f'name="{sname}"' not in text:
+            extra.append(f'    <string name="{sname}">{android_xml_str(svalue)}</string>')
+    if extra:
+        path.write_text(
+            text.replace("</resources>", "\n".join(extra) + "\n</resources>"),
+            encoding="utf-8",
+        )
 
 
 def patch_settings_resources(res):
@@ -97,20 +378,9 @@ def patch_settings_resources(res):
             encoding="utf-8",
         )
 
-    strings_path = res / "values/strings.xml"
-    strings_text = strings_path.read_text(encoding="utf-8")
-    extra_strings = []
-    for sname, svalue in (
-        ("tomte_lut_intensity", "Intensity"),
-        ("tomte_lut_intensity_slider_desc", "Intensity %1$d"),
-    ):
-        if f'name="{sname}"' not in strings_text:
-            extra_strings.append(f'    <string name="{sname}">{svalue}</string>')
-    if extra_strings:
-        strings_path.write_text(
-            strings_text.replace("</resources>", "\n".join(extra_strings) + "\n</resources>"),
-            encoding="utf-8",
-        )
+    # Inject native Android localized strings into values/strings.xml and values-ru/strings.xml.
+    _append_strings_xml(res / "values/strings.xml", [(n, en) for n, en, _ in SETTINGS_STRINGS])
+    _append_strings_xml(res / "values-ru/strings.xml", [(n, ru) for n, _, ru in SETTINGS_STRINGS])
 
     (res / "layout/tomte_lut_intensity_controls.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
 <com.google.android.apps.camera.ui.views.TouchInterceptingLayout android:gravity="center_vertical" android:layout_gravity="center|bottom" android:orientation="horizontal" android:id="@id/tomte_lut_intensity_controls" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -120,40 +390,55 @@ def patch_settings_resources(res):
 """, encoding="utf-8")
 
 
-def config(key, title, description, icon):
+def load_res_str(target_reg, res_name=None, literal=None, scratch_reg=5):
+    if res_name is None:
+        return f'    const-string v{target_reg}, "{smali_str(literal or "")}"\n'
+    fallback = _EN_BY_NAME[res_name]
     return (
-        f'    const-string v2, "{key}"\n'
-        f'    const-string v3, "{title}"\n'
-        f'    const-string v4, "{description}"\n'
-        f"    const v5, {ICONS[icon]:#x}\n"
-        f"    invoke-static {{v1, v2, v3, v4, v5}}, {SETTINGS}->configure({PREF}{STRING}{TEXT}{TEXT}I)V\n"
+        f'    const-string v{target_reg}, "{res_name}"\n'
+        f'    const-string v{scratch_reg}, "{smali_str(fallback)}"\n'
+        f"    invoke-static {{v0, v{target_reg}, v{scratch_reg}}}, {SETTINGS}->str({CTX}{STRING}{STRING}){STRING}\n"
+        f"    move-result-object v{target_reg}\n"
     )
 
 
-def text_array(register, values):
+def config(key, title_res, desc_res, icon, title_literal=None, desc_literal=None):
+    return (
+        f'    const-string v2, "{key}"\n'
+        + load_res_str(3, res_name=title_res, literal=title_literal, scratch_reg=5)
+        + load_res_str(4, res_name=desc_res, literal=desc_literal, scratch_reg=5)
+        + f"    const v5, {ICONS[icon]:#x}\n"
+        + f"    invoke-static {{v1, v2, v3, v4, v5}}, {SETTINGS}->configure({PREF}{STRING}{TEXT}{TEXT}I)V\n"
+    )
+
+
+def text_array(register, values, is_res_names=False):
     lines = [
         f"    const/16 v2, {len(values):#x}\n",
         "    new-array v2, v2, [Ljava/lang/CharSequence;\n",
     ]
     for index, value in enumerate(values):
         lines.append(f"    const/16 v3, {index:#x}\n")
-        lines.append(f'    const-string v4, "{value}"\n')
+        if is_res_names:
+            lines.append(load_res_str(4, res_name=value, scratch_reg=5))
+        else:
+            lines.append(f'    const-string v4, "{smali_str(value)}"\n')
         lines.append("    aput-object v4, v2, v3\n")
     if register != 2:
         lines.append(f"    move-object v{register}, v2\n")
     return "".join(lines)
 
 
-def add_list(key, title, icon, labels, values, descriptions):
+def add_list(key, title_res, icon, label_res_names, values, desc_res_names):
     return (
         f"    new-instance v1, {DESCRIBED_LIST}\n"
         f"    invoke-direct {{v1, v0}}, {DESCRIBED_LIST}-><init>({CTX})V\n"
-        + config(key, title, "%s", icon)
-        + text_array(2, labels)
+        + config(key, title_res, None, icon, desc_literal="%s")
+        + text_array(2, label_res_names, is_res_names=True)
         + f"    iput-object v2, v1, {LIST}->g:[{TEXT}\n"
-        + text_array(2, values)
+        + text_array(2, values, is_res_names=False)
         + f"    iput-object v2, v1, {LIST}->h:[{TEXT}\n"
-        + text_array(2, descriptions)
+        + text_array(2, desc_res_names, is_res_names=True)
         + f"    iput-object v2, v1, {DESCRIBED_LIST}->E:[{TEXT}\n"
         + f'    const-string v2, "{values[0]}"\n'
         + f"    iput-object v2, v1, {PREF}->v:Ljava/lang/Object;\n"
@@ -161,26 +446,26 @@ def add_list(key, title, icon, labels, values, descriptions):
     )
 
 
-def add_switch(key, title, description, icon, default):
+def add_switch(key, title_res, desc_res, icon, default):
     state = "TRUE" if default else "FALSE"
     return (
         f"    new-instance v1, {SWITCH}\n"
         f"    invoke-direct {{v1, v0}}, {SWITCH}-><init>({CTX})V\n"
-        + config(key, title, description, icon)
+        + config(key, title_res, desc_res, icon)
         + f"    sget-object v2, {BOOLEAN}->{state}:{BOOLEAN}\n"
         + f"    iput-object v2, v1, {PREF}->v:Ljava/lang/Object;\n"
         + f"    invoke-virtual {{v6, v1}}, {GROUP}->ai({PREF})V\n\n"
     )
 
 
-def add_category(key, title, after, offset):
+def add_category(key, title_res, after, offset):
     return (
         f"    new-instance v6, {CATEGORY}\n"
         f"    invoke-direct {{v6, v0}}, {CATEGORY}-><init>({CTX})V\n"
         f'    const-string v2, "{key}"\n'
         f"    invoke-virtual {{v6, v2}}, {PREF}->J({STRING})V\n"
-        f'    const-string v2, "{title}"\n'
-        f"    invoke-virtual {{v6, v2}}, {PREF}->P({TEXT})V\n"
+        + load_res_str(2, res_name=title_res, literal="", scratch_reg=5)
+        + f"    invoke-virtual {{v6, v2}}, {PREF}->P({TEXT})V\n"
         f'    const-string v2, "{after}"\n'
         f"    const/4 v3, {offset}\n"
         f"    invoke-static {{p0, v2, v3}}, {SETTINGS}->orderAfter({GROUP}{TEXT}I)I\n"
@@ -188,6 +473,28 @@ def add_category(key, title, after, offset):
         f"    invoke-virtual {{v6, v2}}, {PREF}->L(I)V\n"
         f"    invoke-virtual {{p0, v6}}, {GROUP}->ai({PREF})V\n\n"
     )
+
+
+def check_patch_jump(patch_key, skip_label):
+    return (
+        f'    const-string v2, "{patch_key}"\n'
+        f"    invoke-static {{v2}}, {HELPER}->isPatchEnabled({STRING})Z\n"
+        "    move-result v2\n"
+        f"    if-eqz v2, :{skip_label}\n\n"
+    )
+
+
+def check_any_patch_jump(patch_keys, enter_label, skip_label):
+    lines = []
+    for key in patch_keys:
+        lines.append(
+            f'    const-string v2, "{key}"\n'
+            f"    invoke-static {{v2}}, {HELPER}->isPatchEnabled({STRING})Z\n"
+            "    move-result v2\n"
+            f"    if-nez v2, :{enter_label}\n"
+        )
+    lines.append(f"    goto :{skip_label}\n\n    :{enter_label}\n")
+    return "".join(lines)
 
 
 def patch_settings(decoded, stock_version, patch_version):
@@ -317,6 +624,72 @@ def patch_settings(decoded, stock_version, patch_version):
     return-void
 .end method
 
+.method public static str({CTX}{STRING}{STRING}){STRING}
+    .locals 3
+    :try_start_0
+    if-eqz p0, :fallback
+    invoke-virtual {{p0}}, {CTX}->getResources()Landroid/content/res/Resources;
+    move-result-object v0
+    if-eqz v0, :fallback
+    const-string v1, "string"
+    invoke-virtual {{p0}}, {CTX}->getPackageName(){STRING}
+    move-result-object v2
+    invoke-virtual {{v0, p1, v1, v2}}, Landroid/content/res/Resources;->getIdentifier({STRING}{STRING}{STRING})I
+    move-result v1
+    if-eqz v1, :fallback
+    invoke-virtual {{v0, v1}}, Landroid/content/res/Resources;->getString(I){STRING}
+    move-result-object v0
+    if-eqz v0, :fallback
+    return-object v0
+    :try_end_0
+    .catch Ljava/lang/Throwable; {{:try_start_0 .. :try_end_0}} :catch_0
+    :catch_0
+    :fallback
+    return-object p2
+.end method
+
+.method private static aboutSummary({CTX}{STRING}{STRING}){STRING}
+    .locals 4
+    :try_start_0
+    if-eqz p0, :fallback
+    invoke-virtual {{p0}}, {CTX}->getResources()Landroid/content/res/Resources;
+    move-result-object v0
+    if-eqz v0, :fallback
+    const-string v1, "tomte_pref_about_version_fmt"
+    const-string v2, "string"
+    invoke-virtual {{p0}}, {CTX}->getPackageName(){STRING}
+    move-result-object v3
+    invoke-virtual {{v0, v1, v2, v3}}, Landroid/content/res/Resources;->getIdentifier({STRING}{STRING}{STRING})I
+    move-result v1
+    if-eqz v1, :fallback
+    const/4 v2, 0x2
+    new-array v2, v2, [Ljava/lang/Object;
+    const/4 v3, 0x0
+    aput-object p1, v2, v3
+    const/4 v3, 0x1
+    aput-object p2, v2, v3
+    invoke-virtual {{v0, v1, v2}}, Landroid/content/res/Resources;->getString(I[Ljava/lang/Object;){STRING}
+    move-result-object v0
+    if-eqz v0, :fallback
+    return-object v0
+    :try_end_0
+    .catch Ljava/lang/Throwable; {{:try_start_0 .. :try_end_0}} :catch_0
+    :catch_0
+    :fallback
+    new-instance v0, Ljava/lang/StringBuilder;
+    const-string v1, "version "
+    invoke-direct {{v0, v1}}, Ljava/lang/StringBuilder;-><init>({STRING})V
+    invoke-virtual {{v0, p1}}, Ljava/lang/StringBuilder;->append({STRING})Ljava/lang/StringBuilder;
+    const-string v1, " (v"
+    invoke-virtual {{v0, v1}}, Ljava/lang/StringBuilder;->append({STRING})Ljava/lang/StringBuilder;
+    invoke-virtual {{v0, p2}}, Ljava/lang/StringBuilder;->append({STRING})Ljava/lang/StringBuilder;
+    const-string v1, ")"
+    invoke-virtual {{v0, v1}}, Ljava/lang/StringBuilder;->append({STRING})Ljava/lang/StringBuilder;
+    invoke-virtual {{v0}}, Ljava/lang/StringBuilder;->toString(){STRING}
+    move-result-object v0
+    return-object v0
+.end method
+
 .method private static configure({PREF}{STRING}{TEXT}{TEXT}I)V
     .locals 4
     invoke-virtual {{p0, p1}}, {PREF}->J({STRING})V
@@ -431,6 +804,8 @@ def patch_settings(decoded, stock_version, patch_version):
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     const-string v1, "pref_camera_timestamp_look_key"
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
+    const-string v1, "pref_video_selfie_mirror_key"
+    invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     :done
     return-void
 .end method
@@ -489,6 +864,7 @@ def patch_settings(decoded, stock_version, patch_version):
     iget-object v0, p0, {PREF}->j:{CTX}
 
 """
+    prefs += check_patch_jump("photo_viewer", "skip_photo_viewer")
     prefs += f"""    const-string v2, "pref_category_general"
     invoke-virtual {{p0, v2}}, {GROUP}->l({TEXT}){PREF}
     move-result-object v6
@@ -497,13 +873,18 @@ def patch_settings(decoded, stock_version, patch_version):
     new-instance v1, {LIST}
     invoke-direct {{v1, v0}}, {LIST}-><init>({CTX})V
 """
-    prefs += config("pref_camera_photo_viewer", "Photo viewer",
-                    "Choose the app that opens photos and videos from the camera thumbnail", "photo_viewer")
+    prefs += config(
+        "pref_camera_photo_viewer",
+        "tomte_pref_photo_viewer_title",
+        "tomte_pref_photo_viewer_desc",
+        "photo_viewer",
+    )
     prefs += f"""    invoke-static {{v1}}, {PHOTO_VIEWER}->populate({LIST})V
     invoke-virtual {{v6, v1}}, {GROUP}->ai({PREF})V
 
     :skip_photo_viewer
 """
+    prefs += check_patch_jump("max_brightness", "skip_max_brightness")
     prefs += f"""    const-string v2, "pref_advanced_capture"
     invoke-virtual {{p0, v2}}, {GROUP}->l({TEXT}){PREF}
     move-result-object v6
@@ -519,8 +900,8 @@ def patch_settings(decoded, stock_version, patch_version):
 """
     prefs += add_switch(
         "pref_camera_max_brightness_key",
-        "Max display brightness",
-        "Set display backlight to 100% in viewfinder for accurate low-light exposure preview",
+        "tomte_pref_max_brightness_title",
+        "tomte_pref_max_brightness_desc",
         "brightness",
         False,
     )
@@ -529,128 +910,164 @@ def patch_settings(decoded, stock_version, patch_version):
 
     :skip_max_brightness
 """
-    prefs += add_category("pref_category_advanced_settings", "Advanced photo settings", PHOTO_CATEGORY, 1)
-    prefs += f"    invoke-static {{v6}}, {HELPER}->addLutManagerPreference({CATEGORY})V\n\n"
+    prefs += check_any_patch_jump(
+        ("camera_looks", "photo_quality", "zoom_10x", "raw_options"),
+        "enter_advanced_photo",
+        "skip_advanced_photo",
+    )
+    prefs += add_category("pref_category_advanced_settings", "tomte_cat_advanced_photo", PHOTO_CATEGORY, 1)
+    prefs += check_patch_jump("camera_looks", "skip_lut_manager")
+    prefs += f"    invoke-static {{v6}}, {HELPER}->addLutManagerPreference({CATEGORY})V\n\n    :skip_lut_manager\n"
+    prefs += check_patch_jump("photo_quality", "skip_photo_quality")
     prefs += add_list(
-        "pref_camera_jpeg_quality_key", "JPEG Quality",
-        "quality", ("Maximum (100%)", "High (98%)", "Camera default (95%)"), ("100", "98", "95"),
-        (
-            "Keeps the most detail and uses the most storage.",
-            "Keeps more detail with a smaller file than Maximum.",
-            "Uses the camera’s usual JPEG settings.",
-        ),
+        "pref_camera_jpeg_quality_key",
+        "tomte_pref_jpeg_quality_title",
+        "quality",
+        ("tomte_pref_jpeg_quality_l0", "tomte_pref_jpeg_quality_l1", "tomte_pref_jpeg_quality_l2"),
+        ("100", "98", "95"),
+        ("tomte_pref_jpeg_quality_d0", "tomte_pref_jpeg_quality_d1", "tomte_pref_jpeg_quality_d2"),
     )
     prefs += add_list(
-        "pref_camera_noise_reduction_key", "Photo noise reduction",
-        "texture", ("Camera default", "Light", "Off"), ("stock", "minimal", "off"),
-        (
-            "Uses the camera’s usual smoothing.",
-            "Gently smooths noise in flat areas of saved photos while preserving edges.",
-            "Keeps more texture. Noise may be more visible, especially in low light.",
-        ),
+        "pref_camera_noise_reduction_key",
+        "tomte_pref_photo_nr_title",
+        "texture",
+        ("tomte_pref_photo_nr_l0", "tomte_pref_photo_nr_l1", "tomte_pref_photo_nr_l2"),
+        ("stock", "minimal", "off"),
+        ("tomte_pref_photo_nr_d0", "tomte_pref_photo_nr_d1", "tomte_pref_photo_nr_d2"),
     )
     prefs += add_list(
-        "pref_camera_sharpness_key", "Photo sharpness",
-        "detail", ("Camera default", "Natural", "Soft"), ("standard", "natural", "soft"),
-        (
-            "Uses the camera’s usual sharpening.",
-            "Softens hard outlines slightly.",
-            "Softens hard outlines for a gentler look.",
-        ),
+        "pref_camera_sharpness_key",
+        "tomte_pref_photo_sharp_title",
+        "detail",
+        ("tomte_pref_photo_sharp_l0", "tomte_pref_photo_sharp_l1", "tomte_pref_photo_sharp_l2"),
+        ("standard", "natural", "soft"),
+        ("tomte_pref_photo_sharp_d0", "tomte_pref_photo_sharp_d1", "tomte_pref_photo_sharp_d2"),
     )
+    prefs += "    :skip_photo_quality\n"
+    prefs += check_patch_jump("zoom_10x", "skip_focal_cycle")
     prefs += add_switch(
         "pref_camera_focal_length_cycling_key",
-        "More zoom choices at 1×",
-        "Tap 1× again to switch between three framings (24, 28, and 35 mm).",
+        "tomte_pref_focal_cycle_title",
+        "tomte_pref_focal_cycle_desc",
         "camera",
         False,
     )
+    prefs += "    :skip_focal_cycle\n"
+    prefs += check_patch_jump("raw_options", "skip_raw_options")
     prefs += add_switch(
-        "pref_camera_raw_compression_key", "Uncompressed RAW",
-        "Saves larger, uncompressed DNG files when on and smaller, compressed files when off. Applies when RAW capture is enabled.",
-        "raw", False,
+        "pref_camera_raw_compression_key",
+        "tomte_pref_uncompressed_raw_title",
+        "tomte_pref_uncompressed_raw_desc",
+        "raw",
+        False,
     )
     prefs += add_switch(
-        "pref_camera_raw_separate_folder_key", "Separate folder for RAW photos",
-        "Saves RAW photos in Pictures/Raw so you can manage them separately.",
-        "raw", False,
+        "pref_camera_raw_separate_folder_key",
+        "tomte_pref_raw_folder_title",
+        "tomte_pref_raw_folder_desc",
+        "raw",
+        False,
     )
-    prefs += add_category("pref_category_advanced_video", "Advanced video settings", VIDEO_CATEGORY, 1)
-    prefs += add_list(
-        "pref_video_sharpness_key", "Video sharpness",
-        "detail", ("Camera default", "Fast", "Off"), ("stock", "reduced", "off"),
-        (
-            "Uses the camera’s usual sharpening.",
-            "Uses the camera’s faster sharpening mode.",
-            "Turns off added sharpening where supported.",
-        ),
+    prefs += "    :skip_raw_options\n    :skip_advanced_photo\n"
+
+    prefs += check_any_patch_jump(
+        ("video_tuning", "selfie_video_mirror"),
+        "enter_advanced_video",
+        "skip_advanced_video",
     )
+    prefs += add_category("pref_category_advanced_video", "tomte_cat_advanced_video", VIDEO_CATEGORY, 1)
+    prefs += check_patch_jump("video_tuning", "skip_video_tuning")
     prefs += add_list(
-        "pref_video_noise_reduction_key", "Video noise reduction",
-        "texture", ("Camera default", "Fast", "Off"), ("stock", "minimal", "off"),
-        (
-            "Uses the camera’s usual smoothing.",
-            "Uses the camera’s faster smoothing mode.",
-            "Turns off added smoothing where supported. Grain may be more visible.",
-        ),
-    )
-    prefs += add_list(
-        "pref_video_bitrate_key", "Video quality",
-        "video", ("Camera default", "High", "Ultra"), ("stock", "high", "ultra"),
-        (
-            "Uses the camera’s usual recording quality and file size.",
-            "Keeps more detail in motion and uses more storage.",
-            "Uses the highest available quality setting and the most storage.",
-        ),
+        "pref_video_sharpness_key",
+        "tomte_pref_video_sharp_title",
+        "detail",
+        ("tomte_pref_video_sharp_l0", "tomte_pref_video_sharp_l1", "tomte_pref_video_sharp_l2"),
+        ("stock", "reduced", "off"),
+        ("tomte_pref_video_sharp_d0", "tomte_pref_video_sharp_d1", "tomte_pref_video_sharp_d2"),
     )
     prefs += add_list(
-        "pref_video_stabilization_mode_key", "Video stabilization",
-        "stabilization", ("Camera default", "Lens only", "Off"), ("standard", "ois_only", "off"),
-        (
-            "Uses the stabilization mode selected in the camera.",
-            "Uses the lens to reduce shake where supported.",
-            "Turns off shake reduction where supported.",
-        ),
+        "pref_video_noise_reduction_key",
+        "tomte_pref_video_nr_title",
+        "texture",
+        ("tomte_pref_video_nr_l0", "tomte_pref_video_nr_l1", "tomte_pref_video_nr_l2"),
+        ("stock", "minimal", "off"),
+        ("tomte_pref_video_nr_d0", "tomte_pref_video_nr_d1", "tomte_pref_video_nr_d2"),
     )
-    prefs += add_category("pref_category_photo_timestamp", "", PHOTO_CATEGORY, 2)
+    prefs += add_list(
+        "pref_video_bitrate_key",
+        "tomte_pref_video_quality_title",
+        "video",
+        ("tomte_pref_video_quality_l0", "tomte_pref_video_quality_l1", "tomte_pref_video_quality_l2"),
+        ("stock", "high", "ultra"),
+        ("tomte_pref_video_quality_d0", "tomte_pref_video_quality_d1", "tomte_pref_video_quality_d2"),
+    )
+    prefs += add_list(
+        "pref_video_stabilization_mode_key",
+        "tomte_pref_video_stab_title",
+        "stabilization",
+        ("tomte_pref_video_stab_l0", "tomte_pref_video_stab_l1", "tomte_pref_video_stab_l2"),
+        ("standard", "ois_only", "off"),
+        ("tomte_pref_video_stab_d0", "tomte_pref_video_stab_d1", "tomte_pref_video_stab_d2"),
+    )
+    prefs += "    :skip_video_tuning\n"
+    prefs += check_patch_jump("selfie_video_mirror", "skip_video_selfie_mirror")
     prefs += add_switch(
-        "pref_camera_timestamp_enabled_key", "Photo timestamp", "Stamp saved photos with the details you choose",
-        "camera", False,
+        "pref_video_selfie_mirror_key",
+        "tomte_pref_video_selfie_mirror_title",
+        "tomte_pref_video_selfie_mirror_desc",
+        "camera",
+        False,
+    )
+    prefs += "    :skip_video_selfie_mirror\n    :skip_advanced_video\n"
+
+    prefs += check_patch_jump("photo_timestamp", "skip_photo_timestamp")
+    prefs += add_category("pref_category_photo_timestamp", None, PHOTO_CATEGORY, 2)
+    prefs += add_switch(
+        "pref_camera_timestamp_enabled_key",
+        "tomte_pref_ts_enabled_title",
+        "tomte_pref_ts_enabled_desc",
+        "camera",
+        False,
     )
     prefs += "    move-object v7, v1\n    const/4 v8, 0x6\n    new-array v8, v8, [Landroidx/preference/Preference;\n\n"
-    for index, (key, title, icon, default) in enumerate((
-        ("model", "Phone model", "model", True),
-        ("date", "Date", "date", True),
-        ("time", "Time", "time", False),
-        ("look", "Look name", "colors", False),
+    for index, (key, title_res, icon, default) in enumerate((
+        ("model", "tomte_pref_ts_model_title", "model", True),
+        ("date", "tomte_pref_ts_date_title", "date", True),
+        ("time", "tomte_pref_ts_time_title", "time", False),
+        ("look", "tomte_pref_ts_look_title", "colors", False),
     )):
-        prefs += add_switch(f"pref_camera_timestamp_{key}_key", title, "", icon, default)
+        prefs += add_switch(f"pref_camera_timestamp_{key}_key", title_res, None, icon, default)
         prefs += f"    const/4 v2, {index}\n    aput-object v1, v8, v2\n\n"
     prefs += add_list(
-        "pref_camera_timestamp_date_format_key", "Date format",
+        "pref_camera_timestamp_date_format_key",
+        "tomte_pref_ts_date_fmt_title",
         "date",
         (
-            "System default",
-            "10/12/26 (DD/MM/YY)",
-            "12/10/26 (MM/DD/YY)",
-            "2026-12-10 (YYYY-MM-DD)",
-            "10 Dec 2026 (DD Mon YYYY)",
+            "tomte_pref_ts_date_fmt_l0",
+            "tomte_pref_ts_date_fmt_l1",
+            "tomte_pref_ts_date_fmt_l2",
+            "tomte_pref_ts_date_fmt_l3",
+            "tomte_pref_ts_date_fmt_l4",
         ),
         ("auto", "dmy_slash", "mdy_slash", "ymd_dash", "d_mmm_y"),
         (
-            "Uses your device’s default full date format.",
-            "Short day/month/year format (e.g. 10/12/26).",
-            "Short month/day/year format (e.g. 12/10/26).",
-            "ISO year-month-day format (e.g. 2026-12-10).",
-            "Compact day, month, and year format (e.g. 10 Dec 2026).",
+            "tomte_pref_ts_date_fmt_d0",
+            "tomte_pref_ts_date_fmt_d1",
+            "tomte_pref_ts_date_fmt_d2",
+            "tomte_pref_ts_date_fmt_d3",
+            "tomte_pref_ts_date_fmt_d4",
         ),
     )
     prefs += "    const/4 v2, 0x4\n    aput-object v1, v8, v2\n\n"
     prefs += f"""    new-instance v1, {PREF}
     invoke-direct {{v1, v0}}, {PREF}-><init>({CTX})V
 """
-    prefs += config("pref_camera_timestamp_signature_key", "Custom signature",
-                    "Optional name or signature at the end", "detail")
+    prefs += config(
+        "pref_camera_timestamp_signature_key",
+        "tomte_pref_ts_sig_title",
+        "tomte_pref_ts_sig_desc",
+        "detail",
+    )
     prefs += f"""    invoke-static {{v0}}, L{HELPER_PACKAGE}/TomtePhotoTimestamp;->getSignatureSummary({CTX}){STRING}
     move-result-object v2
     invoke-virtual {{v1, v2}}, {PREF}->n({TEXT})V
@@ -668,6 +1085,7 @@ def patch_settings(decoded, stock_version, patch_version):
     iget-boolean v2, v7, Landroidx/preference/TwoStatePreference;->a:Z
     invoke-virtual {{v1, v2}}, {LISTENER}->show(Z)V
 
+    :skip_photo_timestamp
 """
     prefs += f"""
 
@@ -686,8 +1104,7 @@ def patch_settings(decoded, stock_version, patch_version):
     invoke-static {{v6, v2}}, {SETTINGS}->removeRow({GROUP}{TEXT})V
     const-string v2, "pref_category_about"
     invoke-virtual {{v6, v2}}, {PREF}->J({STRING})V
-    const-string v2, "About"
-    invoke-virtual {{v6, v2}}, {PREF}->P({TEXT})V
+""" + load_res_str(2, res_name="tomte_cat_about", scratch_reg=5) + f"""    invoke-virtual {{v6, v2}}, {PREF}->P({TEXT})V
     const v2, 0x7ffffffe
     invoke-virtual {{v6, v2}}, {PREF}->L(I)V
     const/4 v2, 0x1
@@ -696,9 +1113,15 @@ def patch_settings(decoded, stock_version, patch_version):
 
     new-instance v1, {PREF}
     invoke-direct {{v1, v0}}, {PREF}-><init>({CTX})V
-"""
-    prefs += config("pref_about_key", "Pixel Camera", f"version {stock_version} (v{patch_version})", "info")
-    prefs += f"""    const/4 v2, 0x0
+    const-string v2, "pref_about_key"
+    const-string v3, "Pixel Camera"
+    const-string v4, "{stock_version}"
+    const-string v5, "{patch_version}"
+    invoke-static {{v0, v4, v5}}, {SETTINGS}->aboutSummary({CTX}{STRING}{STRING}){STRING}
+    move-result-object v4
+    const v5, {ICONS["info"]:#x}
+    invoke-static {{v1, v2, v3, v4, v5}}, {SETTINGS}->configure({PREF}{STRING}{TEXT}{TEXT}I)V
+    const/4 v2, 0x0
     invoke-virtual {{v1, v2}}, {PREF}->L(I)V
     invoke-virtual {{v6, v1}}, {GROUP}->ai({PREF})V
     return-void

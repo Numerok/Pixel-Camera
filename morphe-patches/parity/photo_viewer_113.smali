@@ -45,7 +45,11 @@
     invoke-direct {v3}, Ljava/util/ArrayList;-><init>()V
     new-instance v4, Ljava/util/ArrayList;
     invoke-direct {v4}, Ljava/util/ArrayList;-><init>()V
-    const-string v5, "Google Photos (default)"
+    const-string v5, "tomte_pref_photo_viewer_default"
+    const-string v6, "Google Photos (default)"
+    iget-object v7, p0, Landroidx/preference/Preference;->j:Landroid/content/Context;
+    invoke-static {v7, v5, v6}, Lcom/google/android/patch/cameralooks/TomteCameraSettings;->str(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v5
     invoke-virtual {v3, v5}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
     const-string v5, ""
     invoke-virtual {v4, v5}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
@@ -104,6 +108,11 @@
 .method public static selection(Landroid/app/Activity;Z)Ljava/lang/String;
     .locals 3
 
+    const-string v0, "photo_viewer"
+    invoke-static {v0}, Lcom/google/android/patch/cameralooks/TomteInitHelper;->isPatchEnabled(Ljava/lang/String;)Z
+    move-result v0
+    if-eqz v0, :default
+
     if-nez p1, :default
     const-class v0, Landroid/app/KeyguardManager;
     invoke-virtual {p0, v0}, Landroid/app/Activity;->getSystemService(Ljava/lang/Class;)Ljava/lang/Object;
@@ -141,6 +150,11 @@
 
 .method public static prepareReview(Landroid/app/Activity;Landroid/content/Intent;Z)Z
     .locals 5
+
+    const-string v0, "photo_viewer"
+    invoke-static {v0}, Lcom/google/android/patch/cameralooks/TomteInitHelper;->isPatchEnabled(Ljava/lang/String;)Z
+    move-result v0
+    if-eqz v0, :ready
 
     if-nez p2, :ready
     const-string v0, "processing_uri_intent_extra"

@@ -21,6 +21,11 @@
 .method public static withOption(Ljava/util/Set;Lksv;)Ljava/util/Set;
     .locals 3
 
+    const-string v0, "video_hdr"
+    invoke-static {v0}, Lcom/google/android/patch/cameralooks/TomteInitHelper;->isPatchEnabled(Ljava/lang/String;)Z
+    move-result v0
+    if-eqz v0, :done
+
     sget-object v0, Lkqy;->b:Lkqi;  # camcorder.amethyst_opt
     invoke-virtual {p1, v0}, Lksv;->n(Lkqi;)Z
     move-result v0

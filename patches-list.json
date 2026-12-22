@@ -2,26 +2,345 @@
   "version": "1.1.6",
   "patches": [
     {
-      "name": "Pixel Camera 1.1.6",
-      "description": "Complete signed 1.1.6 feature set for the full Pixel Camera 11.3 APKM.",
+      "name": "Add option to save selfie videos as previewed",
+      "description": "Adds a toggle in Advanced video settings to mirror saved front-camera videos as previewed (EGL surface relay on Pixel 6-10 + native HAL fast-path on Pixel 11+).",
       "default": true,
       "dependencies": [],
       "compatiblePackages": [
         {
           "packageName": "com.google.android.GoogleCamera",
           "name": "Pixel Camera",
-          "description": "Google Camera 11.1 with Tensor G5 Look processing backport",
-          "apkFileType": "APK_REQUIRED",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
           "appIconColor": "#4285F4",
           "targets": [
             {
               "version": "11.3.038.1025013078.20",
-              "versionCodes": [
-                69703284
-              ],
               "isExperimental": false,
               "minSdk": 31,
-              "description": "Full official Pixel Camera APKM"
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Unlock Camera Looks and custom 3D LUTs",
+      "description": "Enables Camera Looks, look restoration, and custom .cube 3D LUT management with intensity controls.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Unlock Pro manual controls",
+      "description": "Unlocks manual focus, shutter speed, ISO, lens selector, and macro focus controls.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Enable Quick Access and dual exposure sliders",
+      "description": "Enables customizable Quick Access viewfinder controls and paired brightness/shadow sliders.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Unlock Creator Suite",
+      "description": "Unlocks Creator Suite camera modes and auto-scroll discovery features.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add 10-bit HDR video quick toggle",
+      "description": "Adds a 10-bit HDR toggle directly in the video quick settings menu.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Unlock AV1 video encoding",
+      "description": "Unlocks the AV1 hardware video encoder option in Video settings.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Enable smooth video zoom",
+      "description": "Applies smooth logarithmic video zoom curves and tuned animation duration.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add video quality, sharpness and stabilization options",
+      "description": "Adds video bitrate/quality, sharpness, noise reduction, and stabilization controls in Advanced video settings.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add photo quality, sharpness and noise reduction options",
+      "description": "Adds JPEG quality, photo noise reduction, and photo sharpness controls in Advanced photo settings.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add 10x quick zoom and 1x focal length cycling",
+      "description": "Adds a 10x quick zoom stop on telephoto devices and an option to cycle 24/28/35mm focal lengths at 1x.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add uncompressed RAW and separate RAW folder options",
+      "description": "Unlocks RAW capture controls plus options for uncompressed DNG files and saving RAW photos in Pictures/Raw.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add max display brightness option",
+      "description": "Adds a toggle to set viewfinder screen brightness to 100%.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add custom photo viewer option",
+      "description": "Adds a setting to open photos and videos from the camera thumbnail in a chosen gallery app.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add photo timestamp watermark option",
+      "description": "Adds configurable photo watermark options for phone model, date, time, look name, and custom signature.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
             }
           ]
         }

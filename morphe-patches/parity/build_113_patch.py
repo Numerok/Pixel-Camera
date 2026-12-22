@@ -80,7 +80,10 @@ def patch_smali(decoded, package_name, fast_night_sight=False):
 
     # Stock classes2.dex is near the 64K method-reference limit. Move touched
     # classes into classes4.dex without changing any class descriptors.
-    for name in ("rix.smali", "uyz.smali", "qzg.smali", "mjw.smali", "mka.smali", "mjs.smali", "jnt.smali", "qyx.smali"):
+    for name in (
+        "rix.smali", "uyz.smali", "qzg.smali", "mjw.smali", "mka.smali", "mjs.smali", "jnt.smali", "qyx.smali",
+        "jea.smali", "jeh.smali", "pij.smali", "ryz.smali", "ryi.smali",
+    ):
         src = decoded / "smali_classes2" / name
         if src.exists():
             src.rename(decoded / "smali_classes4" / name)
@@ -258,9 +261,20 @@ def patch_manifest_for_package(manifest_path, target_package):
 
 
 def find_sdk_tool(name):
-    candidates = sorted((Path.home() / "Library/Android/sdk/build-tools").glob(f"*/{name}"))
-    if candidates:
-        return str(candidates[-1])
+    import os
+    sdk_roots = [Path.home() / "Library/Android/sdk"]
+    for env_key in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        env_val = os.environ.get(env_key)
+        if env_val:
+            sdk_roots.insert(0, Path(env_val))
+    local_app = os.environ.get("LOCALAPPDATA")
+    if local_app:
+        sdk_roots.append(Path(local_app) / "Android/Sdk")
+    for root in sdk_roots:
+        for suffix in ("", ".exe", ".bat"):
+            candidates = sorted((root / "build-tools").glob(f"*/{name}{suffix}"))
+            if candidates:
+                return str(candidates[-1])
     found = shutil.which(name)
     if not found:
         raise FileNotFoundError(f"Could not find {name} in PATH or Android SDK build-tools")
@@ -418,13 +432,15 @@ def build(args):
         subprocess.run([
             args.java, "-cp", str(args.kotlin_lib / "*"), "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
             "-jvm-target", "17", "-language-version", "2.2", "-no-stdlib", "-no-reflect",
+            "-Xskip-metadata-version-check",
             "-classpath", args.patcher, "-d", patch_jar, HERE / "Camera113Patch.kt",
         ], check=True)
         android_patch = temp / "android"
         android_patch.mkdir()
-        subprocess.run([
-            args.d8, "--min-api", "31", "--lib", args.android_jar,
-            "--classpath", args.patcher, "--output", android_patch, patch_jar,
+        d8_cmd = (["cmd", "/c", str(args.d8)] if str(args.d8).lower().endswith(".bat") else [str(args.d8)])
+        subprocess.run(d8_cmd + [
+            "--min-api", "31", "--lib", str(args.android_jar),
+            "--classpath", str(args.patcher), "--output", str(android_patch), str(patch_jar),
         ], check=True)
         resources_zip_path = temp / "resources.zip"
         uncompressed_resources = []

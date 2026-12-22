@@ -1,6 +1,10 @@
 package app.morphe.patches.pixelcamera.parity
 
+import app.morphe.patcher.patch.ApkFileType
+import app.morphe.patcher.patch.AppTarget
+import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.ResourcePatchContext
 import app.morphe.patcher.patch.rawResourcePatch
 import com.reandroid.json.JSONArray
 import com.reandroid.json.JSONObject
@@ -10,7 +14,25 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 private const val stockPackage = "com.google.android.GoogleCamera"
+private const val stockVersion = "11.3.038.1025013078.20"
 private const val looksLibrary = "lib/arm64-v8a/libpropatcher.so"
+private const val enabledPatchesAsset = "assets/tomte_patches.txt"
+
+private val pixelCameraCompatibility = Compatibility(
+    packageName = stockPackage,
+    name = "Pixel Camera",
+    description = "Google Pixel Camera 11.3 with modular feature toggles",
+    apkFileType = ApkFileType.APKM_REQUIRED,
+    appIconColor = 0x4285F4,
+    targets = listOf(
+        AppTarget(
+            version = stockVersion,
+            isExperimental = false,
+            minSdk = 31,
+            description = "Full official Pixel Camera 11.3 APKM",
+        )
+    ),
+)
 
 private fun resource(path: String): InputStream =
     object {}.javaClass.classLoader.getResourceAsStream("camera-11.3/$path")
@@ -69,13 +91,17 @@ private fun updateUncompressedFiles(workspace: File) {
     target.writeText(json.toString())
 }
 
-@Suppress("unused")
-val pixelCamera113Patch = rawResourcePatch(
-    name = "Pixel Camera 11.3 Custom Looks Beta",
-    description = "Includes the Camera 11.3 feature set, custom .cube Looks, Look restoration, and photo sharpness and noise reduction fixes. Requires the complete APKM and Android 17.",
-    default = true,
+private fun ResourcePatchContext.enableFeature(key: String) {
+    val apkRoot = get("pinlist.meta").parentFile
+    val configFile = apkRoot.resolve(enabledPatchesAsset)
+    configFile.parentFile?.mkdirs()
+    configFile.appendText("$key\n")
+}
+
+private val pixelCamera113CorePatch = rawResourcePatch(
+    description = "Installs the shared Pixel Camera 11.3 compatibility layer, localized resources, and runtime patch loader.",
 ) {
-    compatibleWith(stockPackage to setOf("11.3.038.1025013078.20"))
+    compatibleWith(pixelCameraCompatibility)
     execute {
         val entries = listApkEntries().toSet()
         // Keep the input's stock, device-specific models. The patch only
@@ -105,5 +131,130 @@ val pixelCamera113Patch = rawResourcePatch(
         files.forEach { (name, file) ->
             resource(name).use { input -> file.outputStream().use { input.copyTo(it) } }
         }
+        val configFile = apkRoot.resolve(enabledPatchesAsset)
+        configFile.parentFile?.mkdirs()
+        configFile.writeText("")
     }
 }
+
+private fun featureTogglePatch(
+    name: String,
+    description: String,
+    featureKey: String,
+    default: Boolean = true,
+) = rawResourcePatch(
+    name = name,
+    description = description,
+    default = default,
+) {
+    compatibleWith(pixelCameraCompatibility)
+    dependsOn(pixelCamera113CorePatch)
+    execute {
+        enableFeature(featureKey)
+    }
+}
+
+@Suppress("unused")
+val selfieVideoMirrorPatch = featureTogglePatch(
+    name = "Add option to save selfie videos as previewed",
+    description = "Adds a toggle in Advanced video settings to mirror saved front-camera videos as previewed (EGL surface relay on Pixel 6-10 + native HAL fast-path on Pixel 11+).",
+    featureKey = "selfie_video_mirror",
+)
+
+@Suppress("unused")
+val cameraLooksPatch = featureTogglePatch(
+    name = "Unlock Camera Looks and custom 3D LUTs",
+    description = "Enables Camera Looks, look restoration, and custom .cube 3D LUT management with intensity controls.",
+    featureKey = "camera_looks",
+)
+
+@Suppress("unused")
+val proControlsPatch = featureTogglePatch(
+    name = "Unlock Pro manual controls",
+    description = "Unlocks manual focus, shutter speed, ISO, lens selector, and macro focus controls.",
+    featureKey = "pro_controls",
+)
+
+@Suppress("unused")
+val quickAccessPatch = featureTogglePatch(
+    name = "Enable Quick Access and dual exposure sliders",
+    description = "Enables customizable Quick Access viewfinder controls and paired brightness/shadow sliders.",
+    featureKey = "quick_access",
+)
+
+@Suppress("unused")
+val creatorSuitePatch = featureTogglePatch(
+    name = "Unlock Creator Suite",
+    description = "Unlocks Creator Suite camera modes and auto-scroll discovery features.",
+    featureKey = "creator_suite",
+)
+
+@Suppress("unused")
+val videoHdrPatch = featureTogglePatch(
+    name = "Add 10-bit HDR video quick toggle",
+    description = "Adds a 10-bit HDR toggle directly in the video quick settings menu.",
+    featureKey = "video_hdr",
+)
+
+@Suppress("unused")
+val videoAv1Patch = featureTogglePatch(
+    name = "Unlock AV1 video encoding",
+    description = "Unlocks the AV1 hardware video encoder option in Video settings.",
+    featureKey = "video_av1",
+)
+
+@Suppress("unused")
+val videoSmoothZoomPatch = featureTogglePatch(
+    name = "Enable smooth video zoom",
+    description = "Applies smooth logarithmic video zoom curves and tuned animation duration.",
+    featureKey = "video_smooth_zoom",
+)
+
+@Suppress("unused")
+val videoTuningPatch = featureTogglePatch(
+    name = "Add video quality, sharpness and stabilization options",
+    description = "Adds video bitrate/quality, sharpness, noise reduction, and stabilization controls in Advanced video settings.",
+    featureKey = "video_tuning",
+)
+
+@Suppress("unused")
+val photoQualityPatch = featureTogglePatch(
+    name = "Add photo quality, sharpness and noise reduction options",
+    description = "Adds JPEG quality, photo noise reduction, and photo sharpness controls in Advanced photo settings.",
+    featureKey = "photo_quality",
+)
+
+@Suppress("unused")
+val zoom10xPatch = featureTogglePatch(
+    name = "Add 10x quick zoom and 1x focal length cycling",
+    description = "Adds a 10x quick zoom stop on telephoto devices and an option to cycle 24/28/35mm focal lengths at 1x.",
+    featureKey = "zoom_10x",
+)
+
+@Suppress("unused")
+val rawOptionsPatch = featureTogglePatch(
+    name = "Add uncompressed RAW and separate RAW folder options",
+    description = "Unlocks RAW capture controls plus options for uncompressed DNG files and saving RAW photos in Pictures/Raw.",
+    featureKey = "raw_options",
+)
+
+@Suppress("unused")
+val maxBrightnessPatch = featureTogglePatch(
+    name = "Add max display brightness option",
+    description = "Adds a toggle to set viewfinder screen brightness to 100%.",
+    featureKey = "max_brightness",
+)
+
+@Suppress("unused")
+val photoViewerPatch = featureTogglePatch(
+    name = "Add custom photo viewer option",
+    description = "Adds a setting to open photos and videos from the camera thumbnail in a chosen gallery app.",
+    featureKey = "photo_viewer",
+)
+
+@Suppress("unused")
+val photoTimestampPatch = featureTogglePatch(
+    name = "Add photo timestamp watermark option",
+    description = "Adds configurable photo watermark options for phone model, date, time, look name, and custom signature.",
+    featureKey = "photo_timestamp",
+)

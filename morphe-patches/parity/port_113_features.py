@@ -10,44 +10,65 @@ HELPER = f"L{HELPER_PACKAGE}/TomteInitHelper;"
 PHOTO_TIMESTAMP = f"L{HELPER_PACKAGE}/TomtePhotoTimestamp;"
 PHOTO_VIEWER = f"L{HELPER_PACKAGE}/TomtePhotoViewer;"
 HDR_OPTION = f"L{HELPER_PACKAGE}/TomteVideoHdrOption;"
+VIDEO_MIRROR_RELAY = f"L{HELPER_PACKAGE}/TomteVideoMirrorRelay;"
 GCAM = "Lcom/google/googlex/gcam/"
 METADATA = GCAM + "ShotMetadata;"
 
-ENABLE_FLAGS = (
-    "camera.launch_mode_selection_enabled",
-    "camera.getting_started_enabled",
-    "camera.quick_access_customization_enabled",
-    "camera.quick_access_tick_sliders_enabled",
-    "camera.sauce_enabled",
-    "camera.sauce_eligible",
-    "camera.sauce_onboarding_enabled",
-    "camera.enable_freesia",
-    "camera.enable_basil",
-    "camera.enable_show_cct",
-    "camera.ark_enabled",
-    "camera.ark_focus_available",
-    "camera.ark_shutter_speed_available",
-    "camera.ark_ISO_available",
-    "camera.ark_lens_selector_available",
-    "camera.ark_lens_selector",
-    "camera.ark_edge_hex",
-    "camera.biotite_auto_scroll",
-    "camera.biotite_auto_scroll_eligibility",
-    "camera.biotite_auto_scroll_discovery",
-    "camera.enable_macro_focus_badging",
-    "camera.enable_boba_jelly",
-    "camera.boba_jelly_eligible",
-    "camera.raw_mode",
-    "camera.video_smooth_zoom_filter",
-    "camera.video_smooth_zoom_spring",
-    "camcorder.jellybean_setting",
-    "camcorder_jellybean_feature",
-    *(
-        f"camera.enable_{feature}{suffix}"
-        for feature in ("granite", "biotite", "basalt", "slate", "mica")
-        for suffix in ("", "_eligibility")
+FLAG_GROUPS = {
+    "camera_looks": (
+        "camera.launch_mode_selection_enabled",
+        "camera.getting_started_enabled",
+        "camera.sauce_enabled",
+        "camera.sauce_eligible",
+        "camera.sauce_onboarding_enabled",
+        "camera.enable_freesia",
+        "camera.enable_basil",
+        "camera.enable_show_cct",
     ),
-)
+    "quick_access": (
+        "camera.quick_access_customization_enabled",
+        "camera.quick_access_tick_sliders_enabled",
+    ),
+    "pro_controls": (
+        "camera.ark_enabled",
+        "camera.ark_focus_available",
+        "camera.ark_shutter_speed_available",
+        "camera.ark_ISO_available",
+        "camera.ark_lens_selector_available",
+        "camera.ark_lens_selector",
+        "camera.ark_edge_hex",
+        "camera.enable_macro_focus_badging",
+        "camera.enable_boba_jelly",
+        "camera.boba_jelly_eligible",
+    ),
+    "creator_suite": (
+        "camera.biotite_auto_scroll",
+        "camera.biotite_auto_scroll_eligibility",
+        "camera.biotite_auto_scroll_discovery",
+        *(
+            f"camera.enable_{feature}{suffix}"
+            for feature in ("granite", "biotite", "basalt", "slate", "mica")
+            for suffix in ("", "_eligibility")
+        ),
+    ),
+    "raw_options": (
+        "camera.raw_mode",
+    ),
+    "video_smooth_zoom": (
+        "camera.video_smooth_zoom_filter",
+        "camera.video_smooth_zoom_spring",
+    ),
+    "video_av1": (
+        "camcorder.jellybean_setting",
+        "camcorder_jellybean_feature",
+    ),
+    "selfie_video_mirror": (
+        "camcorder.newyork",
+        "camcorder.shanghai",
+    ),
+}
+
+ENABLE_FLAGS = tuple(flag for flags in FLAG_GROUPS.values() for flag in flags)
 
 DISABLE_FLAGS = (
     # RAW-capable sessions can show the native JPEG / RAW+JPEG selector
@@ -127,7 +148,11 @@ def patch_native_flags(decoded):
     marker = "    goto :check_other_capture_flags\n\n    :disabled_capture_feature\n"
     if source.count(marker) != 2:
         raise ValueError("Expected both 11.3 Boolean flag readers")
-    checks = "".join(test(name, "enable_native_controls") for name in ENABLE_FLAGS)
+    checks = "".join(
+        test(name, f"enable_patch_{patch_key}")
+        for patch_key, flag_names in FLAG_GROUPS.items()
+        for name in flag_names
+    )
     checks += "".join(test(name, "force_disable_flag") for name in DISABLE_FLAGS)
     checks += test("segmenter_force_cpu_inference", "enable_native_controls")
     checks += test("enable_camera_raw_folder_burst", "raw_folder_preference")
@@ -153,8 +178,18 @@ def patch_native_flags(decoded):
     checks += "    :add_me_cpu_pixel\n"
     checks += test("camera.cottage_enabled", "enable_native_controls")
     checks += test("camera.cottage_use_tpu", "disabled_capture_feature")
+    checks += "    goto :check_other_capture_flags\n\n"
+    for patch_key in FLAG_GROUPS:
+        checks += (
+            f"    :enable_patch_{patch_key}\n"
+            f'    const-string v1, "{patch_key}"\n'
+            f"    invoke-static {{v1}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+            "    move-result v1\n"
+            "    if-eqz v1, :check_other_capture_flags\n"
+            "    const/4 v0, 0x1\n"
+            "    return v0\n\n"
+        )
     checks += (
-        "    goto :check_other_capture_flags\n\n"
         "    :force_disable_flag\n    const/4 v0, 0x0\n    return v0\n\n"
         "    :raw_folder_preference\n"
         f"    invoke-static {{}}, {HELPER}->isRawSeparateFolderEnabled()Z\n"
@@ -183,7 +218,12 @@ def patch_native_flags(decoded):
     # Override integer flags for video zoom smoothing
     int_anchor = ".method public final a(Lkqh;)Lj$/util/Optional;\n    .locals 7\n\n    iget-object v0, p0, Lksv;->b:Ljava/util/Map;"
     if int_anchor in source:
-        int_checks = ""
+        int_checks = (
+            '    const-string v0, "video_smooth_zoom"\n\n'
+            f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :tomte_int_done\n\n"
+        )
         for idx, (flag, val) in enumerate(INT_OVERRIDES.items()):
             int_checks += (
                 f'    iget-object v0, p1, Lkqg;->a:Ljava/lang/String;\n\n'
@@ -199,6 +239,7 @@ def patch_native_flags(decoded):
                 "    return-object v0\n\n"
                 f"    :tomte_int_next_{idx}\n"
             )
+        int_checks += "    :tomte_int_done\n"
         source = source.replace(
             int_anchor,
             ".method public final a(Lkqh;)Lj$/util/Optional;\n    .locals 7\n\n" + int_checks + "    iget-object v0, p0, Lksv;->b:Ljava/util/Map;",
@@ -217,6 +258,9 @@ def port_looks_helper(decoded):
         if line.startswith(".field ") and " = " not in line
     }
     fields["captureLookByRequest"] = ".field private static final captureLookByRequest:Ljava/util/Map;"
+    fields["sVideoFrontFacing"] = ".field private static volatile sVideoFrontFacing:Z"
+    fields["sPatchConfigLoaded"] = ".field private static volatile sPatchConfigLoaded:Z"
+    fields["sEnabledPatches"] = ".field private static volatile sEnabledPatches:Ljava/util/Set;"
     methods = {
         method.splitlines()[0].split()[-1]: method
         for method in re.findall(r"(?ms)^\.method .*?^\.end method", source)
@@ -291,13 +335,250 @@ def port_looks_helper(decoded):
     video_isp = methods["applyVideoIspToBuilder(Landroid/hardware/camera2/CaptureRequest$Builder;)V"]
     video_isp = video_isp[:video_isp.index("    :try_start_aelock")]
     video_isp = video_isp.replace(
-        "    if-nez v0, :cond_chk_edge",
-        "    if-nez v0, :cond_chk_edge\n\n"
-        f"    invoke-static {{p0}}, {HELPER}->applyPhotoIspToBuilder(Landroid/hardware/camera2/CaptureRequest$Builder;)V",
+        "    :cond_chk_edge\n",
+        "    :cond_chk_edge\n"
+        '    const-string v0, "video_tuning"\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+        "    move-result v0\n"
+        "    if-eqz v0, :cond_done\n\n",
         1,
     )
     methods["applyVideoIspToBuilder(Landroid/hardware/camera2/CaptureRequest$Builder;)V"] = (
         video_isp + "    :cond_done\n    return-void\n.end method"
+    )
+    methods["loadPatchConfig()V"] = f""".method private static declared-synchronized loadPatchConfig()V
+    .locals 6
+
+    const-class v0, {HELPER}
+    monitor-enter v0
+    :try_start_sync
+    sget-boolean v1, {HELPER}->sPatchConfigLoaded:Z
+    if-eqz v1, :try_load
+    monitor-exit v0
+    return-void
+
+    :try_load
+    sget-object v1, {HELPER}->sAppContext:Landroid/content/Context;
+    if-nez v1, :have_ctx
+    monitor-exit v0
+    return-void
+
+    :have_ctx
+    const/4 v2, 0x0
+    :try_start_io
+    invoke-virtual {{v1}}, Landroid/content/Context;->getAssets()Landroid/content/res/AssetManager;
+    move-result-object v1
+    const-string v3, "tomte_patches.txt"
+    invoke-virtual {{v1, v3}}, Landroid/content/res/AssetManager;->open(Ljava/lang/String;)Ljava/io/InputStream;
+    move-result-object v1
+    new-instance v3, Ljava/io/BufferedReader;
+    new-instance v4, Ljava/io/InputStreamReader;
+    const-string v5, "UTF-8"
+    invoke-direct {{v4, v1, v5}}, Ljava/io/InputStreamReader;-><init>(Ljava/io/InputStream;Ljava/lang/String;)V
+    invoke-direct {{v3, v4}}, Ljava/io/BufferedReader;-><init>(Ljava/io/Reader;)V
+    move-object v2, v3
+    new-instance v1, Ljava/util/HashSet;
+    invoke-direct {{v1}}, Ljava/util/HashSet;-><init>()V
+
+    :read_line
+    invoke-virtual {{v2}}, Ljava/io/BufferedReader;->readLine()Ljava/lang/String;
+    move-result-object v3
+    if-eqz v3, :read_done
+    invoke-virtual {{v3}}, Ljava/lang/String;->trim()Ljava/lang/String;
+    move-result-object v3
+    invoke-virtual {{v3}}, Ljava/lang/String;->isEmpty()Z
+    move-result v4
+    if-nez v4, :read_line
+    invoke-interface {{v1, v3}}, Ljava/util/Set;->add(Ljava/lang/Object;)Z
+    goto :read_line
+
+    :read_done
+    sput-object v1, {HELPER}->sEnabledPatches:Ljava/util/Set;
+    :try_end_io
+    .catch Ljava/lang/Throwable; {{:try_start_io .. :try_end_io}} :catch_io
+
+    :catch_io
+    if-eqz v2, :mark_loaded
+    :try_start_close
+    invoke-virtual {{v2}}, Ljava/io/BufferedReader;->close()V
+    :try_end_close
+    .catch Ljava/lang/Throwable; {{:try_start_close .. :try_end_close}} :mark_loaded
+
+    :mark_loaded
+    const/4 v1, 0x1
+    sput-boolean v1, {HELPER}->sPatchConfigLoaded:Z
+    :try_end_sync
+    .catchall {{:try_start_sync .. :try_end_sync}} :catchall_sync
+    monitor-exit v0
+    return-void
+
+    :catchall_sync
+    move-exception v1
+    monitor-exit v0
+    throw v1
+.end method"""
+    methods["isPatchEnabled(Ljava/lang/String;)Z"] = f""".method public static isPatchEnabled(Ljava/lang/String;)Z
+    .locals 1
+
+    sget-boolean v0, {HELPER}->sPatchConfigLoaded:Z
+    if-nez v0, :checked
+    invoke-static {{}}, {HELPER}->loadPatchConfig()V
+
+    :checked
+    sget-object v0, {HELPER}->sEnabledPatches:Ljava/util/Set;
+    if-nez v0, :check_set
+    const/4 v0, 0x1
+    return v0
+
+    :check_set
+    if-nez p0, :lookup
+    const/4 v0, 0x0
+    return v0
+
+    :lookup
+    invoke-interface {{v0, p0}}, Ljava/util/Set;->contains(Ljava/lang/Object;)Z
+    move-result v0
+    return v0
+.end method"""
+    # Gate existing TomteInitHelper preference readers by their modular patch keys.
+    methods["isMaxBrightnessEnabled()Z"] = methods["isMaxBrightnessEnabled()Z"].replace(
+        '    const-string v0, "pref_camera_max_brightness_key"',
+        '    const-string v0, "max_brightness"\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+        "    move-result v0\n"
+        "    if-nez v0, :tomte_mb_ok\n"
+        "    const/4 v0, 0x0\n"
+        "    return v0\n"
+        "    :tomte_mb_ok\n"
+        '    const-string v0, "pref_camera_max_brightness_key"',
+        1,
+    )
+    methods["getJpegQuality()I"] = methods["getJpegQuality()I"].replace(
+        "    :try_start_jq\n",
+        '    const-string v0, "photo_quality"\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+        "    move-result v0\n"
+        "    if-nez v0, :try_start_jq\n"
+        "    const/16 v0, 0x5f\n"
+        "    return v0\n\n"
+        "    :try_start_jq\n",
+        1,
+    )
+    methods["getNoiseReductionMode()I"] = methods["getNoiseReductionMode()I"].replace(
+        "    :try_start_nr\n",
+        '    const-string v0, "photo_quality"\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+        "    move-result v0\n"
+        "    if-nez v0, :try_start_nr\n"
+        "    const/4 v0, 0x2\n"
+        "    return v0\n\n"
+        "    :try_start_nr\n",
+        1,
+    )
+    methods["getEdgeMode()I"] = methods["getEdgeMode()I"].replace(
+        "    :try_start_gem\n",
+        '    const-string v0, "photo_quality"\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+        "    move-result v0\n"
+        "    if-nez v0, :try_start_gem\n"
+        "    const/4 v0, 0x2\n"
+        "    return v0\n\n"
+        "    :try_start_gem\n",
+        1,
+    )
+    methods["applyVideoEncodingPreferences(Landroid/media/MediaFormat;Landroid/media/MediaCodec;)V"] = methods[
+        "applyVideoEncodingPreferences(Landroid/media/MediaFormat;Landroid/media/MediaCodec;)V"
+    ].replace(
+        "    :try_start_encoding\n",
+        '    const-string v0, "video_tuning"\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+        "    move-result v0\n"
+        "    if-nez v0, :try_start_encoding\n"
+        "    return-void\n\n"
+        "    :try_start_encoding\n",
+        1,
+    )
+    methods["getVideoEncodingBitrateRange(Landroid/util/Range;Landroid/media/MediaFormat;Landroid/media/MediaCodec;)Landroid/util/Range;"] = methods[
+        "getVideoEncodingBitrateRange(Landroid/util/Range;Landroid/media/MediaFormat;Landroid/media/MediaCodec;)Landroid/util/Range;"
+    ].replace(
+        "    :try_start_range\n",
+        '    const-string v0, "video_tuning"\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+        "    move-result v0\n"
+        "    if-nez v0, :try_start_range\n"
+        "    return-object p0\n\n"
+        "    :try_start_range\n",
+        1,
+    )
+    methods["isFocalLengthCyclingEnabled()Z"] = methods["isFocalLengthCyclingEnabled()Z"].replace(
+        "    :try_start_fce\n",
+        '    const-string v0, "zoom_10x"\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+        "    move-result v0\n"
+        "    if-nez v0, :try_start_fce\n"
+        "    const/4 v0, 0x0\n"
+        "    return v0\n\n"
+        "    :try_start_fce\n",
+        1,
+    )
+    methods["isRawSeparateFolderEnabled()Z"] = methods["isRawSeparateFolderEnabled()Z"].replace(
+        "    :try_start_rsf\n",
+        '    const-string v0, "raw_options"\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+        "    move-result v0\n"
+        "    if-nez v0, :try_start_rsf\n"
+        "    const/4 v0, 0x0\n"
+        "    return v0\n\n"
+        "    :try_start_rsf\n",
+        1,
+    )
+    methods["addLutManagerPreference(Landroidx/preference/PreferenceCategory;)V"] = methods[
+        "addLutManagerPreference(Landroidx/preference/PreferenceCategory;)V"
+    ].replace(
+        '    const-string v2, "Custom looks"\n\n'
+        "    invoke-virtual {v1, v2}, Landroidx/preference/Preference;->P(Ljava/lang/CharSequence;)V\n\n"
+        "    invoke-static {}, Lcom/google/android/patch/cameralooks/TomteLutManager;->getIdsSnapshot()[I\n\n"
+        "    move-result-object v2\n\n"
+        "    array-length v2, v2\n\n"
+        "    if-lez v2, :cond_empty_sum\n\n"
+        "    new-instance v3, Ljava/lang/StringBuilder;\n\n"
+        "    invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V\n\n"
+        "    invoke-virtual {v3, v2}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;\n\n"
+        '    const-string v2, " added \\u00b7 Rename or remove looks"\n\n'
+        "    invoke-virtual {v3, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;\n\n"
+        "    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;\n\n"
+        "    move-result-object v2\n\n"
+        "    goto :goto_set_sum\n\n"
+        "    :cond_empty_sum\n"
+        '    const-string v2, "Add color looks for Camera Looks and photos"',
+        f'    const-string v2, "tomte_pref_custom_looks_title"\n'
+        f'    const-string v3, "Custom looks"\n'
+        f"    invoke-static {{v0, v2, v3}}, L{HELPER_PACKAGE}/TomteCameraSettings;->str(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;\n"
+        "    move-result-object v2\n"
+        "    invoke-virtual {v1, v2}, Landroidx/preference/Preference;->P(Ljava/lang/CharSequence;)V\n\n"
+        "    invoke-static {}, Lcom/google/android/patch/cameralooks/TomteLutManager;->getIdsSnapshot()[I\n"
+        "    move-result-object v2\n"
+        "    array-length v2, v2\n"
+        "    if-lez v2, :cond_empty_sum\n\n"
+        '    const-string v3, "tomte_pref_custom_looks_count_fmt"\n'
+        '    const-string v4, "%1$d added \\u00b7 Rename or remove looks"\n'
+        f"    invoke-static {{v0, v3, v4}}, L{HELPER_PACKAGE}/TomteCameraSettings;->str(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;\n"
+        "    move-result-object v3\n"
+        "    const/4 v4, 0x1\n"
+        "    new-array v4, v4, [Ljava/lang/Object;\n"
+        "    invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;\n"
+        "    move-result-object v2\n"
+        "    const/4 v5, 0x0\n"
+        "    aput-object v2, v4, v5\n"
+        "    invoke-static {v3, v4}, Ljava/lang/String;->format(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;\n"
+        "    move-result-object v2\n"
+        "    goto :goto_set_sum\n\n"
+        "    :cond_empty_sum\n"
+        '    const-string v2, "tomte_pref_custom_looks_empty"\n'
+        '    const-string v3, "Add color looks for Camera Looks and photos"\n'
+        f"    invoke-static {{v0, v2, v3}}, L{HELPER_PACKAGE}/TomteCameraSettings;->str(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;\n"
+        "    move-result-object v2",
+        1,
     )
     methods["isPhotoSettingsMode(I)Z"] = f""".method private static isPhotoSettingsMode(I)Z
     .locals 2
@@ -431,6 +712,12 @@ def port_looks_helper(decoded):
 .end method"""
     methods["filterCompressDng(Z)Z"] = f""".method public static filterCompressDng(Z)Z
     .locals 2
+    const-string v0, "raw_options"
+    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z
+    move-result v0
+    if-nez v0, :raw_opt_on
+    return p0
+    :raw_opt_on
     const-string v0, "pref_camera_raw_compression_key"
     invoke-static {{v0}}, {HELPER}->getPrefEntry(Ljava/lang/String;)Ljava/lang/Object;
     move-result-object v0
@@ -473,6 +760,68 @@ def port_looks_helper(decoded):
     :store
     invoke-static {{v0}}, {HELPER}->setFrontCameraActive(Z)V
     return-void
+.end method"""
+    methods["setVideoFrontFacing(Z)V"] = f""".method public static setVideoFrontFacing(Z)V
+    .locals 0
+    sput-boolean p0, {HELPER}->sVideoFrontFacing:Z
+    return-void
+.end method"""
+    methods["isVideoFrontFacing()Z"] = f""".method public static isVideoFrontFacing()Z
+    .locals 1
+    sget-boolean v0, {HELPER}->sVideoFrontFacing:Z
+    return v0
+.end method"""
+    methods["isSelfieVideoMirrorEnabled()Z"] = f""".method public static isSelfieVideoMirrorEnabled()Z
+    .locals 3
+    :try_start_vm
+    const-string v0, "selfie_video_mirror"
+    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z
+    move-result v0
+    if-nez v0, :vm_patch_ok
+    const/4 v0, 0x0
+    return v0
+
+    :vm_patch_ok
+    const-string v0, "pref_video_selfie_mirror_key"
+    invoke-static {{v0}}, {HELPER}->getPrefEntry(Ljava/lang/String;)Ljava/lang/Object;
+    move-result-object v0
+    if-eqz v0, :vm_check_sp
+    const/4 v1, 0x0
+    invoke-static {{v0, v1}}, {HELPER}->checkPrefValue(Ljava/lang/Object;Z)Z
+    move-result v0
+    return v0
+
+    :vm_check_sp
+    const/4 v0, 0x0
+    invoke-static {{v0}}, {HELPER}->getSharedPrefs(Landroid/content/Context;)Landroid/content/SharedPreferences;
+    move-result-object v0
+    if-eqz v0, :vm_default
+    const-string v2, "pref_video_selfie_mirror_key"
+    const/4 v1, 0x0
+    invoke-interface {{v0, v2, v1}}, Landroid/content/SharedPreferences;->getBoolean(Ljava/lang/String;Z)Z
+    move-result v0
+    return v0
+    :try_end_vm
+    .catch Ljava/lang/Throwable; {{:try_start_vm .. :try_end_vm}} :vm_catch
+
+    :vm_catch
+    :vm_default
+    const/4 v0, 0x0
+    return v0
+.end method"""
+    methods["isNativeHalSelfieVideoMirrorSupported()Z"] = f""".method public static isNativeHalSelfieVideoMirrorSupported()Z
+    .locals 1
+    :try_start_hal
+    sget-object v0, Ltsh;->a:Landroid/hardware/camera2/CaptureRequest$Key;
+    if-eqz v0, :no_hal
+    const/4 v0, 0x1
+    return v0
+    :try_end_hal
+    .catch Ljava/lang/Throwable; {{:try_start_hal .. :try_end_hal}} :hal_catch
+    :hal_catch
+    :no_hal
+    const/4 v0, 0x0
+    return v0
 .end method"""
     methods["jpegSpecialType(Lmkb;[B)Lmkb;"] = f""".method public static jpegSpecialType(Lmkb;[B)Lmkb;
     .locals 4
@@ -858,6 +1207,16 @@ def port_looks_helper(decoded):
 .end method"""
     ts_caption = f"photoTimestampCaption({METADATA})Ljava/lang/String;"
     methods[ts_caption] = methods[ts_caption].replace(
+        "    :try_start_timestamp\n",
+        '    const-string v0, "photo_timestamp"\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+        "    move-result v0\n"
+        "    if-nez v0, :try_start_timestamp\n"
+        "    const/4 v0, 0x0\n"
+        "    return-object v0\n\n"
+        "    :try_start_timestamp\n",
+        1,
+    ).replace(
         f"    invoke-static {{v0, v1, v2}}, {PHOTO_TIMESTAMP}->caption(Landroid/content/Context;J)Ljava/lang/String;",
         f"    const/4 v3, 0x0\n"
         f"    invoke-static {{p0, v3}}, {HELPER}->resolveCaptureLookName({METADATA}Luhf;)Ljava/lang/String;\n"
@@ -925,7 +1284,9 @@ def port_looks_helper(decoded):
     return-void
 .end method"""
     entry_points = {
-        "getPrefEntry",
+        "getPrefEntry", "isPatchEnabled", "loadPatchConfig",
+        "setVideoFrontFacing", "isVideoFrontFacing", "isSelfieVideoMirrorEnabled", "isNativeHalSelfieVideoMirrorSupported",
+        "getVideoEncodingBitrateRange",
         "<clinit>", "gradePreview", "setCurrentMode", "onLookObjectSelected", "setContext",
         "updateToneFineTuning", "updateColorFineTuning", "updateDetailFineTuning",
         "captureLookForRequest", "setCaptureColorSpace", "attachCaptureLook", "restoreCaptureLook",
@@ -1008,6 +1369,10 @@ def port_looks_helper(decoded):
         "    move-result-object v0\n"
         "    sget-object v1, Ltbp;->c:Ltbp;\n"
         "    if-ne v0, v1, :stock_duration",
+        '    const-string v0, "video_smooth_zoom"\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n"
+        "    move-result v0\n"
+        "    if-eqz v0, :stock_duration\n"
         f"    sget v0, {HELPER}->sCurrentModeOrdinal:I\n"
         "    const/4 v1, 0x2\n"
         "    if-ne v0, v1, :stock_duration",
@@ -1071,13 +1436,25 @@ def patch_looks(decoded, camera):
     replace_once(
         pref_ctrl,
         "    iput-boolean p1, p0, Lqyx;->f:Z",
-        "    const/4 p1, 0x1\n\n    iput-boolean p1, p0, Lqyx;->f:Z",
+        '    const-string v0, "camera_looks"\n\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n\n"
+        "    move-result v0\n\n"
+        "    if-eqz v0, :tomte_qyx_stock\n\n"
+        "    const/4 p1, 0x1\n\n"
+        "    :tomte_qyx_stock\n"
+        "    iput-boolean p1, p0, Lqyx;->f:Z",
     )
     onboarding_ctrl = decoded / "smali/say.smali"
     replace_once(
         onboarding_ctrl,
         "    iput-boolean p1, p0, Lsay;->p:Z",
-        "    const/4 p1, 0x1\n\n    iput-boolean p1, p0, Lsay;->p:Z",
+        '    const-string v0, "camera_looks"\n\n'
+        f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n\n"
+        "    move-result v0\n\n"
+        "    if-eqz v0, :tomte_say_stock\n\n"
+        "    const/4 p1, 0x1\n\n"
+        "    :tomte_say_stock\n"
+        "    iput-boolean p1, p0, Lsay;->p:Z",
     )
 
     # Looks model & UI parity: force Looks enabled & Kola gainmap true on all Look instances,
@@ -2578,6 +2955,7 @@ def patch_camera_metadata(decoded):
 
 def patch_video(decoded):
     patch_video_options(decoded)
+    patch_video_selfie_mirror(decoded)
     mode = decoded / "smali/ssa.smali"
     anchor = "    iput-object p1, p0, Lssa;->f:Ltfc;"
     replace_once(mode, anchor, anchor + (
@@ -2632,6 +3010,209 @@ def patch_video(decoded):
         "    move-result-object v5\n\n"
         "    invoke-virtual {v5}, Ljava/lang/Object;->getClass()Ljava/lang/Class;"
     ))
+
+
+def patch_video_selfie_mirror(decoded):
+    """Enable selfie video mirroring: native HAL fast-path (Pixel 11+) + EGL surface relay (Pixel 6-10)."""
+    copyfile(
+        Path(__file__).with_name("video_selfie_mirror_113.smali"),
+        decoded / "smali_classes3" / HELPER_PACKAGE / "TomteVideoMirrorRelay.smali",
+    )
+
+    def replace_method(path, signature, replacement):
+        source = path.read_text(encoding="utf-8")
+        start = source.index(signature)
+        end = source.index(".end method", start) + len(".end method")
+        path.write_text(source[:start] + replacement + source[end:], encoding="utf-8")
+
+    # 1. Rebind Ljoe;->f()Z (video mirror state, snapshots, timelapse GL) to the
+    # dedicated Advanced video setting and guard it to the front camera.
+    replace_method(
+        decoded / "smali/joe.smali",
+        ".method public final f()Z",
+        f""".method public final f()Z
+    .locals 2
+
+    iget-object v0, p0, Ljoe;->c:Ljuz;
+
+    invoke-virtual {{v0}}, Ljuz;->a()Lvky;
+
+    move-result-object v0
+
+    sget-object v1, Lvky;->a:Lvky;
+
+    if-ne v0, v1, :tomte_not_front
+
+    invoke-static {{}}, {HELPER}->isSelfieVideoMirrorEnabled()Z
+
+    move-result v0
+
+    return v0
+
+    :tomte_not_front
+    const/4 v0, 0x0
+
+    return v0
+.end method""",
+    )
+
+    # 2. HAL fast-path for regular Video mode (Pixel 11+ with experimental2026
+    # REQUEST_MIRROR_STREAM_STATE): bind Lpij;->apply to our video setting + front check.
+    replace_method(
+        decoded / "smali_classes2/pij.smali",
+        ".method public final apply(Ljava/lang/Object;)Ljava/lang/Object;",
+        f""".method public final apply(Ljava/lang/Object;)Ljava/lang/Object;
+    .locals 2
+
+    iget-object v0, p0, Lpij;->c:Lksv;
+
+    check-cast p1, Ljava/lang/Integer;
+
+    sget-object v1, Lkph;->H:Lkqi;
+
+    invoke-virtual {{v0, v1}}, Lksv;->n(Lkqi;)Z
+
+    move-result v0
+
+    const/4 v1, 0x0
+
+    if-eqz v0, :tomte_send
+
+    invoke-static {{}}, {HELPER}->isVideoFrontFacing()Z
+
+    move-result v0
+
+    if-eqz v0, :tomte_send
+
+    invoke-static {{}}, {HELPER}->isSelfieVideoMirrorEnabled()Z
+
+    move-result v0
+
+    if-eqz v0, :tomte_send
+
+    invoke-virtual {{p1}}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    invoke-virtual {{p1}}, Ljava/lang/Integer;->intValue()I
+
+    move-result p1
+
+    invoke-static {{p1}}, Lvat;->b(I)Lvat;
+
+    move-result-object p1
+
+    sget-object v0, Lvat;->a:Lvat;
+
+    const/4 v1, 0x2
+
+    if-eq p1, v0, :tomte_send
+
+    sget-object v0, Lvat;->c:Lvat;
+
+    if-eq p1, v0, :tomte_send
+
+    const/4 v1, 0x1
+
+    :tomte_send
+    iget-object p0, p0, Lpij;->b:Landroid/hardware/camera2/CaptureRequest$Key;
+
+    invoke-static {{v1}}, Ljava/lang/Byte;->valueOf(B)Ljava/lang/Byte;
+
+    move-result-object p1
+
+    new-instance v0, Lvex;
+
+    invoke-direct {{v0, p0, p1}}, Lvex;-><init>(Landroid/hardware/camera2/CaptureRequest$Key;Ljava/lang/Object;)V
+
+    return-object v0
+.end method""",
+    )
+
+    # 3. Timelapse HAL fast-path (Lryz;->g) and Timelapse OpenGL flip (Lryi;->run -> Lnsb;).
+    replace_once(
+        decoded / "smali_classes2/ryz.smali",
+        """    iget-object v7, v5, Lryr;->r:Ljava/util/function/Supplier;
+
+    invoke-interface {v7}, Ljava/util/function/Supplier;->get()Ljava/lang/Object;
+
+    move-result-object v7
+
+    check-cast v7, Ljava/lang/Boolean;
+
+    invoke-virtual {v7}, Ljava/lang/Boolean;->booleanValue()Z
+
+    move-result v7""",
+        f"""    invoke-static {{}}, {HELPER}->isSelfieVideoMirrorEnabled()Z
+
+    move-result v7""",
+        ".method public final g()V",
+    )
+
+    replace_once(
+        decoded / "smali_classes2/ryi.smali",
+        """    iget-object v11, v0, Lpcw;->t:Ljava/util/function/Supplier;
+
+    invoke-interface {v11}, Ljava/util/function/Supplier;->get()Ljava/lang/Object;
+
+    move-result-object v11
+
+    check-cast v11, Ljava/lang/Boolean;
+
+    invoke-virtual {v11}, Ljava/lang/Boolean;->booleanValue()Z
+
+    move-result v11""",
+        """    iget-object v11, v0, Lpcw;->r:Ljoe;
+
+    invoke-virtual {v11}, Ljoe;->f()Z
+
+    move-result v11""",
+        ".method public final run()V",
+    )
+
+    # 4. EGL/OpenGL Surface Relay for Pixel 6-10 (including Pixel 10 Pro) where
+    # experimental2026 REQUEST_MIRROR_STREAM_STATE is absent.
+    jea = decoded / "smali_classes2/jea.smali"
+    surface_anchor = """    iget-object v9, v4, Ljeh;->b:Ljid;
+
+    iget-object v10, v4, Ljeh;->c:Ljhz;
+
+    invoke-virtual {v2}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
+
+    invoke-virtual {v12}, Ljava/lang/Object;->getClass()Ljava/lang/Class;"""
+    replace_once(
+        jea,
+        surface_anchor,
+        surface_anchor
+        + f"\n\n    invoke-static {{v4, v12, v9, v10}}, {VIDEO_MIRROR_RELAY}->prepareSurface(Ljava/lang/Object;Landroid/view/Surface;Ljid;Ljhz;)Landroid/view/Surface;\n\n"
+        "    move-result-object v12",
+        ".method public final fl(Ljava/lang/Object;)Ljava/lang/Object;",
+    )
+    abort_anchor = """    invoke-virtual {v12}, Lqdu;->close()V
+
+    sget-object v0, Ladtr;->a:Ladtr;"""
+    replace_once(
+        jea,
+        abort_anchor,
+        f"""    invoke-virtual {{v12}}, Lqdu;->close()V
+
+    invoke-static {{v4}}, {VIDEO_MIRROR_RELAY}->closeForSession(Ljava/lang/Object;)V
+
+    sget-object v0, Ladtr;->a:Ladtr;""",
+        ".method public final fl(Ljava/lang/Object;)Ljava/lang/Object;",
+    )
+
+    # 5. Synchronous EGL surface teardown when closing the camcorder session so
+    # reused persistent MediaCodec surfaces disconnect cleanly before rear-camera open.
+    jeh = decoded / "smali_classes2/jeh.smali"
+    close_anchor = """    iget-object v1, p0, Ljeh;->v:Luul;
+
+    invoke-virtual {v1}, Luul;->close()V"""
+    replace_once(
+        jeh,
+        close_anchor,
+        close_anchor
+        + f"\n\n    invoke-static {{p0}}, {VIDEO_MIRROR_RELAY}->closeForSession(Ljava/lang/Object;)V",
+        ".method public final close()V",
+    )
 
 
 def patch_video_options(decoded):
@@ -2829,17 +3410,25 @@ def patch_zoom_and_focal_cycling(decoded):
     move-result-object v4
 
     invoke-virtual {v3, v4}, Labok;->w(Ljava/lang/Iterable;)V"""
-    repl_knn = """    invoke-static {v4}, Laarh;->aV(Ljava/lang/Iterable;)Ljava/util/List;
+    repl_knn = f"""    invoke-static {{v4}}, Laarh;->aV(Ljava/lang/Iterable;)Ljava/util/List;
 
     move-result-object v4
 
+    const-string v1, "zoom_10x"
+
+    invoke-static {{v1}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_skip_10x_knn
+
     const/high16 v1, 0x40a00000    # 5.0f
 
-    invoke-static {v1}, Ljava/lang/Float;->valueOf(F)Ljava/lang/Float;
+    invoke-static {{v1}}, Ljava/lang/Float;->valueOf(F)Ljava/lang/Float;
 
     move-result-object v1
 
-    invoke-interface {v4, v1}, Ljava/util/List;->contains(Ljava/lang/Object;)Z
+    invoke-interface {{v4, v1}}, Ljava/util/List;->contains(Ljava/lang/Object;)Z
 
     move-result v1
 
@@ -2867,11 +3456,11 @@ def patch_zoom_and_focal_cycling(decoded):
 
     const/high16 v1, 0x41200000    # 10.0f
 
-    invoke-static {v1}, Ljava/lang/Float;->valueOf(F)Ljava/lang/Float;
+    invoke-static {{v1}}, Ljava/lang/Float;->valueOf(F)Ljava/lang/Float;
 
     move-result-object v1
 
-    invoke-interface {v4, v1}, Ljava/util/List;->contains(Ljava/lang/Object;)Z
+    invoke-interface {{v4, v1}}, Ljava/util/List;->contains(Ljava/lang/Object;)Z
 
     move-result v5
 
@@ -2879,18 +3468,18 @@ def patch_zoom_and_focal_cycling(decoded):
 
     new-instance v5, Ljava/util/ArrayList;
 
-    invoke-direct {v5, v4}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V
+    invoke-direct {{v5, v4}}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V
 
     move-object v4, v5
 
-    invoke-interface {v4, v1}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+    invoke-interface {{v4, v1}}, Ljava/util/List;->add(Ljava/lang/Object;)Z
 
     :cond_skip_10x_knn
     sget-object v5, Laboi;->a:Laboi;
 
     const/16 v1, 0xa
 
-    invoke-virtual {v3, v4}, Labok;->w(Ljava/lang/Iterable;)V"""
+    invoke-virtual {{v3, v4}}, Labok;->w(Ljava/lang/Iterable;)V"""
     # Verify Lzhr int field name dynamically before replacing!
     zhr_text = (decoded / "smali_classes2/zhr.smali")
     if not zhr_text.exists():
@@ -2960,6 +3549,14 @@ def patch_zoom_and_focal_cycling(decoded):
     goto :cond_skip_10x_knd
 
     :cond_check_5x_knd
+    const-string v4, "zoom_10x"
+
+    invoke-static {{v4}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z
+
+    move-result v4
+
+    if-eqz v4, :cond_skip_10x_knd
+
     iget-object v4, v0, Lknd;->U:Ljava/util/List;
 
     const/high16 v5, 0x40a00000    # 5.0f
@@ -3677,15 +4274,28 @@ def patch_content_provider_and_pro_and_creator(decoded, package_name="com.google
         ksq_src = ksq_src.replace(f'"{orig}"', f'"{target_auth}"')
     ksq.write_text(ksq_src, encoding="utf-8")
 
-    # 2. Creator Suite kpm getters -> true
+    # 2. Creator Suite kpm getters -> true when creator_suite patch is enabled
     kpm = decoded / "smali/kpm.smali"
     kpm_src = kpm.read_text(encoding="utf-8")
     for name in ("b", "c", "d", "e", "f", "g"):
         sig = f".method public static final {name}(Lksv;)Z"
         s = kpm_src.find(sig)
         if s != -1:
-            e = kpm_src.find(".end method", s) + len(".end method")
-            kpm_src = kpm_src[:s] + f"{sig}\n    .locals 1\n\n    const/4 v0, 0x1\n\n    return v0\n.end method" + kpm_src[e:]
+            loc = kpm_src.find(".locals ", s)
+            nl = kpm_src.find("\n", loc)
+            locals_n = int(kpm_src[loc + len(".locals "):nl].strip())
+            new_locals = max(locals_n, 1)
+            inject = (
+                f".locals {new_locals}\n\n"
+                '    const-string v0, "creator_suite"\n\n'
+                f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n\n"
+                "    move-result v0\n\n"
+                "    if-eqz v0, :tomte_kpm_stock\n\n"
+                "    const/4 v0, 0x1\n\n"
+                "    return v0\n\n"
+                "    :tomte_kpm_stock"
+            )
+            kpm_src = kpm_src[:loc] + inject + kpm_src[nl:]
     kpm.write_text(kpm_src, encoding="utf-8")
 
     # 3. Manual ISO slider works even when shutter speed is Auto (remove secondary shutter check in noj.smali)
