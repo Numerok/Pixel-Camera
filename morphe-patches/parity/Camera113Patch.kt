@@ -310,7 +310,7 @@ val disableShutterSoundPatch = featureTogglePatch(
 
 @Suppress("unused")
 val removeRawPreviewPatch = featureTogglePatch(
-    name = "Remove RAW embedded preview",
-    description = "Strips the embedded JPEG preview (IFD0) from saved DNG RAW files and promotes the Bayer RAW image to IFD0 so gallery apps like Google Photos decode the actual RAW instead of showing the instant JPEG preview.",
+    name = "Add option to remove RAW embedded preview",
+    description = "Adds a toggle in Settings to strip the embedded JPEG preview (IFD0) from saved DNG RAW files so gallery apps like Google Photos decode the actual RAW.",
     featureKey = "remove_raw_preview",
 )

@@ -1,5 +1,5 @@
 {
-  "version": "1.2.3",
+  "version": "1.2.4",
   "patches": [
     {
       "name": "Add option to save selfie videos as previewed",
@@ -508,8 +508,8 @@
       ]
     },
     {
-      "name": "Remove RAW embedded preview",
-      "description": "Strips the embedded JPEG preview (IFD0) from saved DNG RAW files and promotes the Bayer RAW image to IFD0 so gallery apps like Google Photos decode the actual RAW instead of showing the instant JPEG preview.",
+      "name": "Add option to remove RAW embedded preview",
+      "description": "Adds a toggle in Settings to strip the embedded JPEG preview (IFD0) from saved DNG RAW files so gallery apps like Google Photos decode the actual RAW.",
       "default": true,
       "dependencies": [],
       "compatiblePackages": [

@@ -155,6 +155,12 @@ SETTINGS_STRINGS = (
         "Saves RAW photos in Pictures/Raw so you can manage them separately.",
         "Сохраняет RAW-фото в Pictures/Raw для отдельного управления ими.",
     ),
+    ("tomte_pref_remove_raw_preview_title", "Remove RAW embedded preview", "Удалять превью из RAW"),
+    (
+        "tomte_pref_remove_raw_preview_desc",
+        "Strip the embedded JPEG preview from DNG files so gallery apps decode the actual RAW",
+        "Удаляет встроенное JPEG-превью из DNG, чтобы галерея декодировала сам RAW",
+    ),
     ("tomte_cat_advanced_video", "Advanced video settings", "Расширенные настройки видео"),
     ("tomte_pref_video_sharp_title", "Video sharpness", "Резкость видео"),
     ("tomte_pref_video_sharp_l0", "Camera default", "По умолчанию"),
@@ -979,6 +985,8 @@ def patch_settings(decoded, stock_version, patch_version):
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     const-string v1, "pref_camera_raw_separate_folder_key"
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
+    const-string v1, "pref_remove_raw_preview_key"
+    invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     const-string v1, "pref_camera_timestamp_enabled_key"
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     const-string v1, "pref_camera_timestamp_model_key"
@@ -1102,7 +1110,7 @@ def patch_settings(decoded, stock_version, patch_version):
     :skip_max_brightness
 """
     prefs += check_any_patch_jump(
-        ("camera_looks", "photo_quality", "zoom_10x", "raw_options"),
+        ("camera_looks", "photo_quality", "zoom_10x", "raw_options", "remove_raw_preview"),
         "enter_advanced_photo",
         "skip_advanced_photo",
     )
@@ -1159,7 +1167,16 @@ def patch_settings(decoded, stock_version, patch_version):
         "raw",
         False,
     )
-    prefs += "    :skip_raw_options\n    :skip_advanced_photo\n"
+    prefs += "    :skip_raw_options\n"
+    prefs += check_patch_jump("remove_raw_preview", "skip_remove_raw_preview")
+    prefs += add_switch(
+        "pref_remove_raw_preview_key",
+        "tomte_pref_remove_raw_preview_title",
+        "tomte_pref_remove_raw_preview_desc",
+        "raw",
+        False,
+    )
+    prefs += "    :skip_remove_raw_preview\n    :skip_advanced_photo\n"
 
     prefs += check_any_patch_jump(
         ("video_tuning", "selfie_video_mirror"),

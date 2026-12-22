@@ -16,6 +16,7 @@ import java.nio.ByteBuffer;
 public final class TomteDngHelper {
     private static final String LOG_TAG = "TomteDNG";
     private static final String PATCH_KEY = "remove_raw_preview";
+    private static final String PREF_KEY = "pref_remove_raw_preview_key";
 
     private static final int TIFF_MAGIC = 42;
     private static final int TAG_NEW_SUBFILE_TYPE = 254;
@@ -34,12 +35,48 @@ public final class TomteDngHelper {
     private TomteDngHelper() {
     }
 
+    private static boolean getBooleanPref(String key, boolean defaultValue) {
+        try {
+            Object val = TomteInitHelper.getPrefEntry(key);
+            if (val == null) {
+                return defaultValue;
+            }
+            if (val instanceof Boolean) {
+                return ((Boolean) val).booleanValue();
+            }
+            if (val instanceof CharSequence) {
+                String s = val.toString();
+                if ("1".equals(s) || "true".equalsIgnoreCase(s)) {
+                    return true;
+                }
+                if ("0".equals(s) || "false".equalsIgnoreCase(s)) {
+                    return false;
+                }
+            } else if (val instanceof Number) {
+                return ((Number) val).intValue() != 0;
+            }
+        } catch (Throwable ignored) {
+        }
+        return defaultValue;
+    }
+
+    private static boolean isRemoveRawPreviewEnabled() {
+        try {
+            if (!TomteInitHelper.isPatchEnabled(PATCH_KEY)) {
+                return false;
+            }
+            return getBooleanPref(PREF_KEY, false);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static ByteBuffer stripEmbeddedPreview(ByteBuffer input) {
         if (input == null) {
             return null;
         }
         try {
-            if (!TomteInitHelper.isPatchEnabled(PATCH_KEY)) {
+            if (!isRemoveRawPreviewEnabled()) {
                 return input;
             }
             ByteBuffer dup = input.duplicate();
