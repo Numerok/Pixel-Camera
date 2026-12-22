@@ -1,5 +1,5 @@
 {
-  "version": "1.2.2",
+  "version": "1.2.3",
   "patches": [
     {
       "name": "Add option to save selfie videos as previewed",
@@ -487,6 +487,29 @@
     {
       "name": "Allow disabling shutter sound",
       "description": "Unlocks the Camera sounds toggle in Settings on Japanese and regional-locked Pixel SKUs so shutter sound can be turned off.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Remove RAW embedded preview",
+      "description": "Strips the embedded JPEG preview (IFD0) from saved DNG RAW files and promotes the Bayer RAW image to IFD0 so gallery apps like Google Photos decode the actual RAW instead of showing the instant JPEG preview.",
       "default": true,
       "dependencies": [],
       "compatiblePackages": [

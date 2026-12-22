@@ -1,4 +1,4 @@
-"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.2) bytecode hooks.
+"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.3) bytecode hooks + shutter sound + RAW preview strip.
 
 All 6 features are independently gated via TomteInitHelper.isPatchEnabled(key):
   - motion_photo_audio
@@ -17,6 +17,7 @@ from port_113_features import HELPER, HELPER_PACKAGE, replace_once
 
 HERE = Path(__file__).resolve().parent
 MOTION_HELPER = f"L{HELPER_PACKAGE}/TomteMotionPhotoHelper;"
+DNG_HELPER = f"L{HELPER_PACKAGE}/TomteDngHelper;"
 
 MOTION_PHOTO_FLAG_ROUTES = (
     ("camera.mts_4k", "motion_photo_quality", f"{MOTION_HELPER}->is4kEnabled()Z"),
@@ -117,6 +118,7 @@ def _install_helper(decoded):
     helper_dir = decoded / "smali_classes3" / HELPER_PACKAGE
     helper_dir.mkdir(parents=True, exist_ok=True)
     copyfile(HERE / "motion_photo_113.smali", helper_dir / "TomteMotionPhotoHelper.smali")
+    copyfile(HERE / "dng_preview_113.smali", helper_dir / "TomteDngHelper.smali")
 
 
 def _patch_audio(decoded):
@@ -585,8 +587,32 @@ def patch_shutter_sound(decoded):
     )
 
 
+def patch_raw_preview_strip(decoded):
+    """Strip embedded IFD0 JPEG preview from saved DNGs when remove_raw_preview is enabled."""
+    phb = Path(decoded) / "smali/phb.smali"
+    source = phb.read_text(encoding="utf-8")
+    call = f"{DNG_HELPER}->stripEmbeddedPreview(Ljava/nio/ByteBuffer;)Ljava/nio/ByteBuffer;"
+    if call in source:
+        return
+    replace_once(
+        phb,
+        "    :try_start_22\n"
+        "    move-object v5, v0\n\n"
+        "    check-cast v5, Ljava/nio/ByteBuffer;\n\n"
+        "    invoke-virtual {v5}, Ljava/nio/ByteBuffer;->hasArray()Z",
+        "    :try_start_22\n"
+        "    move-object v5, v0\n\n"
+        "    check-cast v5, Ljava/nio/ByteBuffer;\n\n"
+        f"    invoke-static {{v5}}, {call}\n\n"
+        "    move-result-object v0\n\n"
+        "    move-object v5, v0\n\n"
+        "    invoke-virtual {v5}, Ljava/nio/ByteBuffer;->hasArray()Z",
+        ".method public final run()V",
+    )
+
+
 def patch_motion_photo(decoded):
-    """Install TomteMotionPhotoHelper and apply all 6 Motion Photo Suite hooks + shutter sound unlock."""
+    """Install TomteMotionPhotoHelper + TomteDngHelper and apply all hooks."""
     decoded = Path(decoded)
     _install_helper(decoded)
     _patch_audio(decoded)
@@ -596,6 +622,7 @@ def patch_motion_photo(decoded):
     _patch_continuous_metadata(decoded)
     _patch_photo_stabilization(decoded)
     patch_shutter_sound(decoded)
+    patch_raw_preview_strip(decoded)
     # Wire ksv flag routes when patch_disabled_capture_features has already run.
     ksv = decoded / "smali_classes2/ksv.smali"
     if ksv.exists() and ":check_other_capture_flags" in ksv.read_text(encoding="utf-8"):

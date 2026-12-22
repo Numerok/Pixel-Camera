@@ -307,3 +307,10 @@ val disableShutterSoundPatch = featureTogglePatch(
     description = "Unlocks the Camera sounds toggle in Settings on Japanese and regional-locked Pixel SKUs so shutter sound can be turned off.",
     featureKey = "disable_shutter_sound",
 )
+
+@Suppress("unused")
+val removeRawPreviewPatch = featureTogglePatch(
+    name = "Remove RAW embedded preview",
+    description = "Strips the embedded JPEG preview (IFD0) from saved DNG RAW files and promotes the Bayer RAW image to IFD0 so gallery apps like Google Photos decode the actual RAW instead of showing the instant JPEG preview.",
+    featureKey = "remove_raw_preview",
+)
