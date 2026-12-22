@@ -1,5 +1,7 @@
 package com.google.android.patch.cameralooks;
 
+import android.hardware.camera2.CaptureRequest;
+import android.util.Log;
 import android.util.Size;
 import java.lang.ref.WeakReference;
 import java.util.UUID;
@@ -10,6 +12,7 @@ import java.util.UUID;
  * Zero inner classes. Pure ASCII.
  */
 public final class TomteMotionPhotoHelper {
+    private static final String LOG_TAG = "TomteMP";
     private static final String PATCH_AUDIO = "motion_photo_audio";
     private static final String PATCH_QUALITY = "motion_photo_quality";
     private static final String PATCH_LENGTH = "motion_photo_length";
@@ -92,6 +95,22 @@ public final class TomteMotionPhotoHelper {
         }
     }
 
+    public static boolean shouldStartRegularShotAudio() {
+        boolean enabled = isAudioEnabled();
+        Log.i(LOG_TAG, enabled
+                ? "Lohl.a regular MP audioEnabled=true"
+                : "Lohl.a regular MP audioEnabled=false");
+        return enabled;
+    }
+
+    public static boolean shouldKeepAudioForRegularShot() {
+        boolean enabled = isAudioEnabled();
+        Log.i(LOG_TAG, enabled
+                ? "oin.c regular MP audioEnabled=true"
+                : "oin.c regular MP audioEnabled=false");
+        return enabled;
+    }
+
     public static long getAudioTailGraceUs(boolean isLongShot) {
         if (isLongShot) {
             return LONGSHOT_AUDIO_GRACE_US;
@@ -103,15 +122,20 @@ public final class TomteMotionPhotoHelper {
         try {
             // In 11.3 smali: samplerOptional is Lymt<Lmig;>.
             if (samplerOptional == null) {
+                Log.i(LOG_TAG, "onAudioSessionStart: samplerOptional is null");
                 return;
             }
             // smali checks ((Lymt) samplerOptional).h() then .c() -> Lmig.
-            // Store WeakReference<Lmig> and call mig.a() when isAudioEnabled().
+            // Always cache WeakReference<Lmig> even when audio is currently off.
             sActiveSamplerRef = new WeakReference<>(samplerOptional);
             if (isAudioEnabled()) {
+                Log.i(LOG_TAG, "onAudioSessionStart: cached sampler, starting mig.a()");
                 // mig.a();
+            } else {
+                Log.i(LOG_TAG, "onAudioSessionStart: cached sampler (audio disabled)");
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "onAudioSessionStart failed", t);
         }
     }
 
@@ -125,21 +149,27 @@ public final class TomteMotionPhotoHelper {
             } else if (samplerOptional != null) {
                 // ((Lmig) samplerOptional).b();
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "onAudioSessionClose failed", t);
         }
     }
 
     public static void onAudioBufferingEnabled() {
         try {
             if (!isAudioEnabled()) {
+                Log.i(LOG_TAG, "onAudioBufferingEnabled: audio disabled");
                 return;
             }
             WeakReference<Object> ref = sActiveSamplerRef;
             Object active = ref != null ? ref.get() : null;
             if (active != null) {
+                Log.i(LOG_TAG, "onAudioBufferingEnabled: starting mig.a()");
                 // ((Lmig) active).a();
+            } else {
+                Log.i(LOG_TAG, "onAudioBufferingEnabled: no active sampler");
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "onAudioBufferingEnabled failed", t);
         }
     }
 
@@ -148,13 +178,32 @@ public final class TomteMotionPhotoHelper {
             WeakReference<Object> ref = sActiveSamplerRef;
             Object active = ref != null ? ref.get() : null;
             if (active != null) {
+                Log.i(LOG_TAG, "onAudioBufferingDisabled: stopping mig.b()");
                 // ((Lmig) active).b();
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "onAudioBufferingDisabled failed", t);
         }
     }
 
     // ---- Quality ----
+
+    public static Size overrideMotionPhotoSize(Size stockSize) {
+        try {
+            if (stockSize == null) {
+                return null;
+            }
+            int w = stockSize.getWidth();
+            int h = stockSize.getHeight();
+            int longSide = Math.max(w, h);
+            int shortSide = Math.min(w, h);
+            boolean is16x9 = shortSide > 0 && (longSide * 10 > shortSide * 15);
+            return overrideSize(stockSize, is16x9);
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "overrideMotionPhotoSize failed", t);
+            return stockSize;
+        }
+    }
 
     public static Size overrideSize(Size stockSize, boolean is16x9) {
         try {
@@ -276,14 +325,69 @@ public final class TomteMotionPhotoHelper {
 
     // ---- Stabilization ----
 
+    public static String getStabilizationMode() {
+        try {
+            Object val = TomteInitHelper.getPrefEntry(PREF_STAB);
+            if (val == null) {
+                return "soft";
+            }
+            if (val instanceof Boolean) {
+                return ((Boolean) val).booleanValue() ? "soft" : "off";
+            }
+            if (val instanceof CharSequence) {
+                String s = val.toString().trim();
+                if ("off".equalsIgnoreCase(s) || "0".equals(s) || "false".equalsIgnoreCase(s)) {
+                    return "off";
+                }
+                if ("optical".equalsIgnoreCase(s)) {
+                    return "optical";
+                }
+                if ("soft".equalsIgnoreCase(s) || "1".equals(s) || "true".equalsIgnoreCase(s)) {
+                    return "soft";
+                }
+            } else if (val instanceof Number) {
+                return ((Number) val).intValue() == 0 ? "off" : "soft";
+            }
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "getStabilizationMode failed", t);
+        }
+        return "soft";
+    }
+
     public static boolean isStabilizationEnabled() {
         try {
             if (!TomteInitHelper.isPatchEnabled(PATCH_STABILIZATION)) {
                 return true;
             }
-            return getBooleanPref(PREF_STAB, true);
+            return "soft".equals(getStabilizationMode());
         } catch (Throwable ignored) {
             return true;
+        }
+    }
+
+    public static void applyPhotoStabilization(CaptureRequest.Builder builder) {
+        if (builder == null) {
+            return;
+        }
+        try {
+            if (!TomteInitHelper.isPatchEnabled(PATCH_STABILIZATION)) {
+                return;
+            }
+            String mode = getStabilizationMode();
+            if ("soft".equals(mode)) {
+                return;
+            }
+            if ("optical".equals(mode)) {
+                builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, Integer.valueOf(0));
+                builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, Integer.valueOf(1));
+                return;
+            }
+            if ("off".equals(mode)) {
+                builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, Integer.valueOf(0));
+                builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, Integer.valueOf(0));
+            }
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "applyPhotoStabilization failed", t);
         }
     }
 
@@ -309,9 +413,9 @@ public final class TomteMotionPhotoHelper {
         }
     }
 
-    public static void writeContinuousMetadata(Object xmp, Object shot, long shutterPtsUs) {
+    public static void writeContinuousMetadata(Object xmp, long clipStartUs, long clipEndUs, long shutterUs) {
         try {
-            if (xmp == null || shot == null) {
+            if (xmp == null) {
                 return;
             }
             if (!TomteInitHelper.isPatchEnabled(PATCH_CONTINUOUS_META)) {
@@ -322,14 +426,13 @@ public final class TomteMotionPhotoHelper {
                 sessionId = UUID.randomUUID().toString();
                 sSessionId = sessionId;
             }
-            // In 11.3 smali:
-            // Lojj stats = ((Lohk) shot).d.a();
+            // In 11.3 smali (called from default-package Lohi helper after reading Lohk.d/e):
             // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoSessionId", sessionId);
-            // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoClipStartUs", Long.valueOf(stats.c));
-            // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoClipEndUs", Long.valueOf(stats.d));
-            // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoShutterUs", Long.valueOf(((Lohk) shot).e));
-            // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoShutterPtsUs", Long.valueOf(shutterPtsUs)); // optional omitted per spec
-        } catch (Throwable ignored) {
+            // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoClipStartUs", Long.valueOf(clipStartUs));
+            // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoClipEndUs", Long.valueOf(clipEndUs));
+            // ((Lhat) xmp).b(GCAMERA_NS, "MotionPhotoShutterUs", Long.valueOf(shutterUs));
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "writeContinuousMetadata failed", t);
         }
     }
 }

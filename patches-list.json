@@ -1,5 +1,5 @@
 {
-  "version": "1.2.0",
+  "version": "1.2.1",
   "patches": [
     {
       "name": "Add option to save selfie videos as previewed",
@@ -416,8 +416,8 @@
       ]
     },
     {
-      "name": "Add Motion Photo stabilization toggle",
-      "description": "Adds a toggle in Motion Photo settings to turn Motion Photo pre-stabilization (EIS) on or off.",
+      "name": "Add Motion Photo stabilization options",
+      "description": "Adds Camera default (EIS + OIS), Optical only (OIS), and Off stabilization options in Motion Photo settings.",
       "default": true,
       "dependencies": [],
       "compatiblePackages": [

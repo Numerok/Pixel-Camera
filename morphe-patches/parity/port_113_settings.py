@@ -47,6 +47,7 @@ RESTART_TUNING_KEYS = (
     "pref_motion_photo_bitrate_key",
     "pref_motion_photo_pre_key",
     "pref_motion_photo_post_key",
+    "pref_motion_photo_stab_key",
 )
 
 # Native Android string resources injected into res/values/strings.xml (default EN)
@@ -399,11 +400,24 @@ SETTINGS_STRINGS = (
         "Longest clip ending after the photo. Uses more memory and storage.",
         "Максимальный фрагмент после снимка. Требует больше памяти и места.",
     ),
-    ("tomte_pref_mp_stab_title", "Stabilize Motion Photos", "Стабилизация живых фото"),
+    ("tomte_pref_mp_stab_title", "Motion Photo stabilization", "Стабилизация живых фото"),
+    ("tomte_pref_mp_stab_l0", "Camera default (EIS + OIS)", "По умолчанию (EIS + OIS)"),
+    ("tomte_pref_mp_stab_l1", "Optical only (OIS)", "Только оптика (OIS)"),
+    ("tomte_pref_mp_stab_l2", "Off", "Выкл."),
     (
-        "tomte_pref_mp_stab_desc",
-        "Smooth out camera shake in Motion Photo clips. Turn off to avoid stabilization crop or warping.",
-        "Сглаживает тряску в клипах живых фото. Отключите, чтобы избежать обрезки и искажений.",
+        "tomte_pref_mp_stab_d0",
+        "Uses electronic pre-stabilization and lens stabilization.",
+        "Использует электронную и оптическую стабилизацию.",
+    ),
+    (
+        "tomte_pref_mp_stab_d1",
+        "Uses lens stabilization only, without electronic crop or warping.",
+        "Использует только оптическую стабилизацию без обрезки и искажений.",
+    ),
+    (
+        "tomte_pref_mp_stab_d2",
+        "Turns off both electronic and optical stabilization for Motion Photos.",
+        "Отключает электронную и оптическую стабилизацию для живых фото.",
     ),
     ("tomte_pref_mp_rapid_title", "Keep on rapid shots", "Сохранять при быстрой съёмке"),
     (
@@ -908,6 +922,48 @@ def patch_settings(decoded, stock_version, patch_version):
     return-void
 .end method
 
+.method private static migrateMotionPhotoStabPref(Landroid/content/SharedPreferences;{STRING})V
+    .locals 2
+    invoke-interface {{p0}}, Landroid/content/SharedPreferences;->getAll()Ljava/util/Map;
+    move-result-object v0
+    if-eqz v0, :done
+    invoke-interface {{v0, p1}}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+    move-result-object v0
+    if-eqz v0, :done
+    instance-of v1, v0, {STRING}
+    if-nez v1, :done
+
+    instance-of v1, v0, Ljava/lang/Boolean;
+    if-eqz v1, :remove_val
+    check-cast v0, Ljava/lang/Boolean;
+    invoke-virtual {{v0}}, Ljava/lang/Boolean;->booleanValue()Z
+    move-result v0
+    if-eqz v0, :off_val
+    const-string v0, "soft"
+    goto :write_val
+
+    :off_val
+    const-string v0, "off"
+
+    :write_val
+    invoke-interface {{p0}}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+    move-result-object v1
+    invoke-interface {{v1, p1, v0}}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+    move-result-object v1
+    invoke-interface {{v1}}, Landroid/content/SharedPreferences$Editor;->apply()V
+    return-void
+
+    :remove_val
+    invoke-interface {{p0}}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+    move-result-object v1
+    invoke-interface {{v1, p1}}, Landroid/content/SharedPreferences$Editor;->remove(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+    move-result-object v1
+    invoke-interface {{v1}}, Landroid/content/SharedPreferences$Editor;->apply()V
+
+    :done
+    return-void
+.end method
+
 .method private static migrateRawPreference({GROUP})V
     .locals 2
     iget-object v0, p0, {PREF}->k:Lgep;
@@ -938,7 +994,7 @@ def patch_settings(decoded, stock_version, patch_version):
     const-string v1, "pref_motion_photo_audio_key"
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     const-string v1, "pref_motion_photo_stab_key"
-    invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
+    invoke-static {{v0, v1}}, {SETTINGS}->migrateMotionPhotoStabPref(Landroid/content/SharedPreferences;{STRING})V
     const-string v1, "pref_motion_photo_rapid_key"
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     :done
@@ -1255,12 +1311,21 @@ def patch_settings(decoded, stock_version, patch_version):
     )
     prefs += "    :skip_mp_length\n"
     prefs += check_patch_jump("motion_photo_stabilization", "skip_mp_stab")
-    prefs += add_switch(
+    prefs += add_list(
         "pref_motion_photo_stab_key",
         "tomte_pref_mp_stab_title",
-        "tomte_pref_mp_stab_desc",
         "stabilization",
-        True,
+        (
+            "tomte_pref_mp_stab_l0",
+            "tomte_pref_mp_stab_l1",
+            "tomte_pref_mp_stab_l2",
+        ),
+        ("soft", "optical", "off"),
+        (
+            "tomte_pref_mp_stab_d0",
+            "tomte_pref_mp_stab_d1",
+            "tomte_pref_mp_stab_d2",
+        ),
     )
     prefs += "    :skip_mp_stab\n"
     prefs += check_patch_jump("motion_photo_rapid_shots", "skip_mp_rapid")

@@ -1,4 +1,4 @@
-"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.0) bytecode hooks.
+"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.1) bytecode hooks.
 
 All 6 features are independently gated via TomteInitHelper.isPatchEnabled(key):
   - motion_photo_audio
@@ -205,7 +205,7 @@ def _patch_audio(decoded):
         "    invoke-virtual {v0, v8}, Ljava/util/concurrent/atomic/AtomicBoolean;->set(Z)V\n\n"
         "    iget-object v0, v1, Lohl;->g:Lymt;",
         "    if-nez v7, :tomte_mp_aud_ls\n\n"
-        f"    invoke-static {{}}, {MOTION_HELPER}->isAudioEnabled()Z\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->shouldStartRegularShotAudio()Z\n\n"
         "    move-result v0\n\n"
         "    if-eqz v0, :cond_6\n\n"
         "    goto :tomte_mp_aud_start\n\n"
@@ -225,6 +225,24 @@ def _patch_audio(decoded):
         f"    invoke-static {{v6}}, {MOTION_HELPER}->getAudioTailGraceUs(Z)J\n\n"
         "    move-result-wide v12",
         ".method public final e(J)Lxqp;",
+    )
+
+    # 8. oin.c: close audio track at clip END (not START) for regular Motion Photos when audio is enabled.
+    replace_once(
+        decoded / "smali/oin.smali",
+        "    iget-object v5, v3, Loil;->i:Loip;\n\n"
+        "    if-eqz v5, :cond_d\n\n"
+        "    iget-boolean v6, v3, Loil;->e:Z\n\n"
+        "    if-eqz v6, :cond_c",
+        "    iget-object v5, v3, Loil;->i:Loip;\n\n"
+        "    if-eqz v5, :cond_d\n\n"
+        "    iget-boolean v6, v3, Loil;->e:Z\n\n"
+        "    if-nez v6, :tomte_oin_aud_close_end\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->shouldKeepAudioForRegularShot()Z\n\n"
+        "    move-result v6\n\n"
+        "    if-eqz v6, :cond_c\n\n"
+        "    :tomte_oin_aud_close_end",
+        ".method public final c()V",
     )
 
 
@@ -249,6 +267,38 @@ def _patch_quality(decoded):
         "    move-result p0\n\n"
         "    return p0",
         ".method public static c(Lksv;ZZ)I",
+    )
+
+    # Regular Motion Photo video encoder MediaFormat (hardcoded 12 Mbps in oko.b).
+    oko = decoded / "smali/oko.smali"
+    replace_once(
+        oko,
+        "    const v2, 0xb71b00\n\n"
+        "    const v3, 0x3e6eeeef\n\n"
+        "    invoke-static/range {v1 .. v6}, Lonm;->a(Landroid/util/Size;IFLjava/lang/String;ZZ)Landroid/media/MediaFormat;",
+        f"    invoke-static {{v1}}, {MOTION_HELPER}->overrideMotionPhotoSize(Landroid/util/Size;)Landroid/util/Size;\n\n"
+        "    move-result-object v1\n\n"
+        "    const v2, 0xb71b00\n\n"
+        f"    invoke-static {{v2}}, {MOTION_HELPER}->overrideBitrate(I)I\n\n"
+        "    move-result v2\n\n"
+        "    const v3, 0x3e6eeeef\n\n"
+        "    invoke-static/range {v1 .. v6}, Lonm;->a(Landroid/util/Size;IFLjava/lang/String;ZZ)Landroid/media/MediaFormat;",
+        ".method public final b()Landroid/media/MediaFormat;",
+    )
+
+    # Shared regular Motion Photo Size provider (max.smali $cid=8 / :pswitch_b).
+    max_smali = decoded / "smali/max.smali"
+    replace_once(
+        max_smali,
+        "    :goto_5\n"
+        "    invoke-virtual {v3}, Ljava/lang/Object;->getClass()Ljava/lang/Class;\n\n"
+        "    return-object v3",
+        "    :goto_5\n"
+        "    invoke-virtual {v3}, Ljava/lang/Object;->getClass()Ljava/lang/Class;\n\n"
+        f"    invoke-static {{v3}}, {MOTION_HELPER}->overrideMotionPhotoSize(Landroid/util/Size;)Landroid/util/Size;\n\n"
+        "    move-result-object v3\n\n"
+        "    return-object v3",
+        ".method public final synthetic a()Ljava/lang/Object;",
     )
 
 
@@ -390,15 +440,48 @@ def _patch_continuous_metadata(decoded):
         ".method public constructor <init>(",
     )
 
-    # 2. ohi.b: write MotionPhotoSessionId / ClipStartUs / ClipEndUs / ShutterUs before Lwhu->G.
+    # 2. ohi.b: read package-private Lohk.d/e inside default-package Lohi helper to avoid IllegalAccessError.
     ohi = decoded / "smali_classes2/ohi.smali"
+    ohi_helper = (
+        "\n\n.method private static tomteWriteContinuousMeta(Lhat;Lohk;)V\n"
+        "    .locals 7\n\n"
+        "    if-eqz p0, :cond_ret\n\n"
+        "    if-eqz p1, :cond_ret\n\n"
+        "    :try_start_0\n"
+        "    iget-object v0, p1, Lohk;->d:Lojj;\n\n"
+        "    if-eqz v0, :cond_ret\n\n"
+        "    invoke-virtual {v0}, Lojj;->a()Lojj;\n\n"
+        "    move-result-object v0\n\n"
+        "    if-eqz v0, :cond_ret\n\n"
+        "    iget-wide v1, v0, Lojj;->c:J\n\n"
+        "    iget-wide v3, v0, Lojj;->d:J\n\n"
+        "    iget-wide v5, p1, Lohk;->e:J\n\n"
+        "    move-object v0, p0\n\n"
+        f"    invoke-static/range {{v0 .. v6}}, {MOTION_HELPER}->writeContinuousMetadata(Lhat;JJJ)V\n"
+        "    :try_end_0\n"
+        "    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0\n\n"
+        "    goto :goto_ret\n\n"
+        "    :catch_0\n"
+        "    move-exception v0\n\n"
+        '    const-string v1, "TomteMP"\n\n'
+        '    const-string v2, "tomteWriteContinuousMeta failed"\n\n'
+        "    invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I\n\n"
+        "    :cond_ret\n"
+        "    :goto_ret\n"
+        "    return-void\n"
+        ".end method\n"
+    )
+    ohi_source = ohi.read_text(encoding="utf-8")
+    if "tomteWriteContinuousMeta" not in ohi_source:
+        ohi.write_text(ohi_source.rstrip() + ohi_helper, encoding="utf-8")
+
     # MP v2 branch (:goto_3)
     replace_once(
         ohi,
         "    :goto_3\n"
         "    invoke-static {v12, v14, v5, v0, v4}, Lwhu;->G(Ltpw;Lhat;Lhat;Lwje;Ljava/io/OutputStream;)V",
         "    :goto_3\n"
-        f"    invoke-static {{v14, v2, v9, v10}}, {MOTION_HELPER}->writeContinuousMetadata(Lhat;Lohk;J)V\n\n"
+        "    invoke-static {v14, v2}, Lohi;->tomteWriteContinuousMeta(Lhat;Lohk;)V\n\n"
         "    invoke-static {v12, v14, v5, v0, v4}, Lwhu;->G(Ltpw;Lhat;Lhat;Lwje;Ljava/io/OutputStream;)V",
         ".method public final b(Ljava/lang/Object;)V",
     )
@@ -407,11 +490,34 @@ def _patch_continuous_metadata(decoded):
         ohi,
         '    const-string v11, "MicroVideoPresentationTimestampUs"\n\n'
         "    invoke-static {v9, v10}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;",
-        f"    invoke-static {{v14, v2, v9, v10}}, {MOTION_HELPER}->writeContinuousMetadata(Lhat;Lohk;J)V\n\n"
+        "    invoke-static {v14, v2}, Lohi;->tomteWriteContinuousMeta(Lhat;Lohk;)V\n\n"
         '    const-string v11, "MicroVideoPresentationTimestampUs"\n\n'
         "    invoke-static {v9, v10}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;",
         ".method public final b(Ljava/lang/Object;)V",
     )
+
+
+def _patch_photo_stabilization(decoded):
+    """Hook TomteInitHelper.applyPhotoIspToBuilder to enforce 3-way Motion Photo stabilization."""
+    init_helper = decoded / "smali_classes3" / HELPER_PACKAGE / "TomteInitHelper.smali"
+    if not init_helper.exists():
+        return
+    source = init_helper.read_text(encoding="utf-8")
+    call = f"{MOTION_HELPER}->applyPhotoStabilization(Landroid/hardware/camera2/CaptureRequest$Builder;)V"
+    if call in source:
+        return
+    sig = ".method public static applyPhotoIspToBuilder(Landroid/hardware/camera2/CaptureRequest$Builder;)V"
+    if sig not in source:
+        return
+    start = source.index(sig)
+    end = source.index(".end method", start)
+    body = source[start:end]
+    pattern = r"(:cond_3\n+)(    return-void\n)"
+    replacement = rf"\g<1>    invoke-static {{p0}}, {call}\n\n\g<2>"
+    new_body, count = re.subn(pattern, replacement, body, count=1)
+    if count != 1:
+        raise ValueError("Expected single :cond_3 return-void anchor in applyPhotoIspToBuilder")
+    init_helper.write_text(source[:start] + new_body + source[end:], encoding="utf-8")
 
 
 def patch_motion_photo(decoded):
@@ -423,6 +529,7 @@ def patch_motion_photo(decoded):
     _patch_length(decoded)
     _patch_rapid_shots(decoded)
     _patch_continuous_metadata(decoded)
+    _patch_photo_stabilization(decoded)
     # Wire ksv flag routes when patch_disabled_capture_features has already run.
     ksv = decoded / "smali_classes2/ksv.smali"
     if ksv.exists() and ":check_other_capture_flags" in ksv.read_text(encoding="utf-8"):

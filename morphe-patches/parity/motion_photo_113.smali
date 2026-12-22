@@ -8,6 +8,7 @@
 .field private static final DEFAULT_PRE_US:J = 0x16e360L
 .field private static final DEFAULT_TOTAL_MAX_US:J = 0x2dc6c0L
 .field private static final GCAMERA_NS:Ljava/lang/String; = "http://ns.google.com/photos/1.0/camera/"
+.field private static final LOG_TAG:Ljava/lang/String; = "TomteMP"
 .field private static final LONGSHOT_AUDIO_GRACE_US:J = 0xa2c2aL
 .field private static final PATCH_AUDIO:Ljava/lang/String; = "motion_photo_audio"
 .field private static final PATCH_CONTINUOUS_META:Ljava/lang/String; = "motion_photo_continuous_metadata"
@@ -208,6 +209,54 @@
     return v0
 .end method
 
+.method public static shouldStartRegularShotAudio()Z
+    .locals 3
+
+    invoke-static {}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->isAudioEnabled()Z
+
+    move-result v0
+
+    const-string v1, "TomteMP"
+
+    if-eqz v0, :cond_off
+
+    const-string v2, "Lohl.a regular MP audioEnabled=true"
+
+    goto :goto_log
+
+    :cond_off
+    const-string v2, "Lohl.a regular MP audioEnabled=false"
+
+    :goto_log
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    return v0
+.end method
+
+.method public static shouldKeepAudioForRegularShot()Z
+    .locals 3
+
+    invoke-static {}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->isAudioEnabled()Z
+
+    move-result v0
+
+    const-string v1, "TomteMP"
+
+    if-eqz v0, :cond_off
+
+    const-string v2, "oin.c regular MP audioEnabled=true"
+
+    goto :goto_log
+
+    :cond_off
+    const-string v2, "oin.c regular MP audioEnabled=false"
+
+    :goto_log
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    return v0
+.end method
+
 .method public static getAudioTailGraceUs(Z)J
     .locals 2
 
@@ -235,9 +284,15 @@
 .end method
 
 .method public static onAudioSessionStart(Lymt;)V
-    .locals 2
+    .locals 4
+
+    const-string v2, "TomteMP"
 
     if-nez p0, :cond_have_opt
+
+    const-string v3, "onAudioSessionStart: samplerOptional is null"
+
+    invoke-static {v2, v3}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
     return-void
 
@@ -249,6 +304,10 @@
 
     if-nez v0, :cond_present
 
+    const-string v3, "onAudioSessionStart: samplerOptional absent"
+
+    invoke-static {v2, v3}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
     return-void
 
     :cond_present
@@ -257,6 +316,10 @@
     move-result-object v0
 
     if-nez v0, :cond_not_null
+
+    const-string v3, "onAudioSessionStart: sampler is null"
+
+    invoke-static {v2, v3}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
     return-void
 
@@ -273,14 +336,33 @@
 
     move-result v1
 
-    if-eqz v1, :cond_done
+    if-eqz v1, :cond_disabled
+
+    const-string v3, "onAudioSessionStart: cached sampler, starting mig.a()"
+
+    invoke-static {v2, v3}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
     invoke-virtual {v0}, Lmig;->a()V
+
+    return-void
+
+    :cond_disabled
+    const-string v3, "onAudioSessionStart: cached sampler (audio disabled)"
+
+    invoke-static {v2, v3}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
     :try_end_0
     .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
 
+    goto :goto_done
+
     :catch_0
-    :cond_done
+    move-exception v0
+
+    const-string v3, "onAudioSessionStart failed"
+
+    invoke-static {v2, v3, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    :goto_done
     return-void
 .end method
 
@@ -351,7 +433,9 @@
 .end method
 
 .method public static onAudioBufferingEnabled()V
-    .locals 1
+    .locals 3
+
+    const-string v1, "TomteMP"
 
     :try_start_0
     invoke-static {}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->isAudioEnabled()Z
@@ -360,12 +444,20 @@
 
     if-nez v0, :cond_enabled
 
+    const-string v2, "onAudioBufferingEnabled: audio disabled"
+
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
     return-void
 
     :cond_enabled
     sget-object v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sActiveSamplerRef:Ljava/lang/ref/WeakReference;
 
     if-nez v0, :cond_has_ref
+
+    const-string v2, "onAudioBufferingEnabled: no active sampler ref"
+
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
     return-void
 
@@ -376,19 +468,40 @@
 
     check-cast v0, Lmig;
 
-    if-eqz v0, :cond_done
+    if-eqz v0, :cond_cleared
+
+    const-string v2, "onAudioBufferingEnabled: starting mig.a()"
+
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
     invoke-virtual {v0}, Lmig;->a()V
+
+    return-void
+
+    :cond_cleared
+    const-string v2, "onAudioBufferingEnabled: active sampler cleared"
+
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
     :try_end_0
     .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
 
+    goto :goto_done
+
     :catch_0
-    :cond_done
+    move-exception v0
+
+    const-string v2, "onAudioBufferingEnabled failed"
+
+    invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    :goto_done
     return-void
 .end method
 
 .method public static onAudioBufferingDisabled()V
-    .locals 1
+    .locals 3
+
+    const-string v1, "TomteMP"
 
     :try_start_0
     sget-object v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sActiveSamplerRef:Ljava/lang/ref/WeakReference;
@@ -406,13 +519,86 @@
 
     if-eqz v0, :cond_done
 
+    const-string v2, "onAudioBufferingDisabled: stopping mig.b()"
+
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
     invoke-virtual {v0}, Lmig;->b()V
     :try_end_0
     .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
 
+    goto :cond_done
+
     :catch_0
+    move-exception v0
+
+    const-string v2, "onAudioBufferingDisabled failed"
+
+    invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
     :cond_done
     return-void
+.end method
+
+.method public static overrideMotionPhotoSize(Landroid/util/Size;)Landroid/util/Size;
+    .locals 4
+
+    if-nez p0, :cond_have_size
+
+    return-object p0
+
+    :cond_have_size
+    :try_start_0
+    invoke-virtual {p0}, Landroid/util/Size;->getWidth()I
+
+    move-result v0
+
+    invoke-virtual {p0}, Landroid/util/Size;->getHeight()I
+
+    move-result v1
+
+    invoke-static {v0, v1}, Ljava/lang/Math;->max(II)I
+
+    move-result v2
+
+    invoke-static {v0, v1}, Ljava/lang/Math;->min(II)I
+
+    move-result v3
+
+    if-lez v3, :cond_4x3
+
+    mul-int/lit8 v2, v2, 0xa
+
+    mul-int/lit8 v3, v3, 0xf
+
+    if-le v2, v3, :cond_4x3
+
+    const/4 v0, 0x1
+
+    goto :goto_call
+
+    :cond_4x3
+    const/4 v0, 0x0
+
+    :goto_call
+    invoke-static {p0, v0}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->overrideSize(Landroid/util/Size;Z)Landroid/util/Size;
+
+    move-result-object v0
+
+    return-object v0
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
+    move-exception v0
+
+    const-string v1, "TomteMP"
+
+    const-string v2, "overrideMotionPhotoSize failed"
+
+    invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    return-object p0
 .end method
 
 .method public static overrideSize(Landroid/util/Size;Z)Landroid/util/Size;
@@ -855,6 +1041,162 @@
     return-wide v0
 .end method
 
+.method public static getStabilizationMode()Ljava/lang/String;
+    .locals 3
+
+    :try_start_0
+    const-string v0, "pref_motion_photo_stab_key"
+
+    invoke-static {v0}, Lcom/google/android/patch/cameralooks/TomteInitHelper;->getPrefEntry(Ljava/lang/String;)Ljava/lang/Object;
+
+    move-result-object v0
+
+    if-nez v0, :cond_not_null
+
+    const-string v0, "soft"
+
+    return-object v0
+
+    :cond_not_null
+    instance-of v1, v0, Ljava/lang/Boolean;
+
+    if-eqz v1, :cond_check_str
+
+    check-cast v0, Ljava/lang/Boolean;
+
+    invoke-virtual {v0}, Ljava/lang/Boolean;->booleanValue()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_ret_off
+
+    const-string v0, "soft"
+
+    return-object v0
+
+    :cond_ret_off
+    const-string v0, "off"
+
+    return-object v0
+
+    :cond_check_str
+    instance-of v1, v0, Ljava/lang/CharSequence;
+
+    if-eqz v1, :cond_check_num
+
+    invoke-virtual {v0}, Ljava/lang/Object;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+    move-result-object v0
+
+    const-string v1, "off"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_ret_off
+
+    const-string v1, "0"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_ret_off
+
+    const-string v1, "false"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_check_optical
+
+    const-string v0, "off"
+
+    return-object v0
+
+    :cond_check_optical
+    const-string v1, "optical"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_check_soft
+
+    const-string v0, "optical"
+
+    return-object v0
+
+    :cond_check_soft
+    const-string v1, "soft"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_ret_soft
+
+    const-string v1, "1"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_ret_soft
+
+    const-string v1, "true"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_default
+
+    :cond_ret_soft
+    const-string v0, "soft"
+
+    return-object v0
+
+    :cond_check_num
+    instance-of v1, v0, Ljava/lang/Number;
+
+    if-eqz v1, :cond_default
+
+    check-cast v0, Ljava/lang/Number;
+
+    invoke-virtual {v0}, Ljava/lang/Number;->intValue()I
+
+    move-result v0
+
+    if-nez v0, :cond_ret_soft
+
+    const-string v0, "off"
+
+    return-object v0
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
+    move-exception v0
+
+    const-string v1, "TomteMP"
+
+    const-string v2, "getStabilizationMode failed"
+
+    invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    :cond_default
+    const-string v0, "soft"
+
+    return-object v0
+.end method
+
 .method public static isStabilizationEnabled()Z
     .locals 2
 
@@ -872,11 +1214,13 @@
     return v0
 
     :cond_patch_on
-    const-string v0, "pref_motion_photo_stab_key"
+    invoke-static {}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->getStabilizationMode()Ljava/lang/String;
 
-    const/4 v1, 0x1
+    move-result-object v0
 
-    invoke-static {v0, v1}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->getBooleanPref(Ljava/lang/String;Z)Z
+    const-string v1, "soft"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
@@ -888,6 +1232,112 @@
     const/4 v0, 0x1
 
     return v0
+.end method
+
+.method public static applyPhotoStabilization(Landroid/hardware/camera2/CaptureRequest$Builder;)V
+    .locals 4
+
+    if-nez p0, :cond_have_builder
+
+    return-void
+
+    :cond_have_builder
+    :try_start_0
+    const-string v0, "motion_photo_stabilization"
+
+    invoke-static {v0}, Lcom/google/android/patch/cameralooks/TomteInitHelper;->isPatchEnabled(Ljava/lang/String;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_patch_on
+
+    return-void
+
+    :cond_patch_on
+    invoke-static {}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->getStabilizationMode()Ljava/lang/String;
+
+    move-result-object v0
+
+    const-string v1, "soft"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_check_optical
+
+    return-void
+
+    :cond_check_optical
+    const-string v1, "optical"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_check_off
+
+    sget-object v1, Landroid/hardware/camera2/CaptureRequest;->CONTROL_VIDEO_STABILIZATION_MODE:Landroid/hardware/camera2/CaptureRequest$Key;
+
+    const/4 v2, 0x0
+
+    invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+
+    move-result-object v2
+
+    invoke-virtual {p0, v1, v2}, Landroid/hardware/camera2/CaptureRequest$Builder;->set(Landroid/hardware/camera2/CaptureRequest$Key;Ljava/lang/Object;)V
+
+    sget-object v1, Landroid/hardware/camera2/CaptureRequest;->LENS_OPTICAL_STABILIZATION_MODE:Landroid/hardware/camera2/CaptureRequest$Key;
+
+    const/4 v2, 0x1
+
+    invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+
+    move-result-object v2
+
+    invoke-virtual {p0, v1, v2}, Landroid/hardware/camera2/CaptureRequest$Builder;->set(Landroid/hardware/camera2/CaptureRequest$Key;Ljava/lang/Object;)V
+
+    return-void
+
+    :cond_check_off
+    const-string v1, "off"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_done
+
+    sget-object v1, Landroid/hardware/camera2/CaptureRequest;->CONTROL_VIDEO_STABILIZATION_MODE:Landroid/hardware/camera2/CaptureRequest$Key;
+
+    const/4 v2, 0x0
+
+    invoke-static {v2}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+
+    move-result-object v2
+
+    invoke-virtual {p0, v1, v2}, Landroid/hardware/camera2/CaptureRequest$Builder;->set(Landroid/hardware/camera2/CaptureRequest$Key;Ljava/lang/Object;)V
+
+    sget-object v1, Landroid/hardware/camera2/CaptureRequest;->LENS_OPTICAL_STABILIZATION_MODE:Landroid/hardware/camera2/CaptureRequest$Key;
+
+    invoke-virtual {p0, v1, v2}, Landroid/hardware/camera2/CaptureRequest$Builder;->set(Landroid/hardware/camera2/CaptureRequest$Key;Ljava/lang/Object;)V
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+
+    goto :goto_done
+
+    :catch_0
+    move-exception v0
+
+    const-string v1, "TomteMP"
+
+    const-string v2, "applyPhotoStabilization failed"
+
+    invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    :cond_done
+    :goto_done
+    return-void
 .end method
 
 .method public static isRapidRetentionEnabled()Z
@@ -945,12 +1395,10 @@
     return-void
 .end method
 
-.method public static writeContinuousMetadata(Lhat;Lohk;J)V
-    .locals 5
+.method public static writeContinuousMetadata(Lhat;JJJ)V
+    .locals 4
 
-    if-eqz p0, :cond_done
-
-    if-nez p1, :cond_have_args
+    if-nez p0, :cond_have_args
 
     return-void
 
@@ -988,21 +1436,9 @@
 
     invoke-interface {p0, v1, v2, v0}, Lhat;->b(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
 
-    iget-object v0, p1, Lohk;->d:Lojj;
-
-    if-eqz v0, :cond_write_shutter
-
-    invoke-virtual {v0}, Lojj;->a()Lojj;
-
-    move-result-object v0
-
-    if-eqz v0, :cond_write_shutter
-
     const-string v2, "MotionPhotoClipStartUs"
 
-    iget-wide v3, v0, Lojj;->c:J
-
-    invoke-static {v3, v4}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
+    invoke-static {p1, p2}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v3
 
@@ -1010,20 +1446,15 @@
 
     const-string v2, "MotionPhotoClipEndUs"
 
-    iget-wide v3, v0, Lojj;->d:J
-
-    invoke-static {v3, v4}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
+    invoke-static {p3, p4}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v3
 
     invoke-interface {p0, v1, v2, v3}, Lhat;->b(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)V
 
-    :cond_write_shutter
     const-string v2, "MotionPhotoShutterUs"
 
-    iget-wide v3, p1, Lohk;->e:J
-
-    invoke-static {v3, v4}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
+    invoke-static {p5, p6}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;
 
     move-result-object v3
 
@@ -1031,7 +1462,17 @@
     :try_end_0
     .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
 
+    goto :goto_done
+
     :catch_0
-    :cond_done
+    move-exception v0
+
+    const-string v1, "TomteMP"
+
+    const-string v2, "writeContinuousMetadata failed"
+
+    invoke-static {v1, v2, v0}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    :goto_done
     return-void
 .end method

@@ -282,8 +282,8 @@ val motionPhotoLengthPatch = featureTogglePatch(
 
 @Suppress("unused")
 val motionPhotoStabilizationPatch = featureTogglePatch(
-    name = "Add Motion Photo stabilization toggle",
-    description = "Adds a toggle in Motion Photo settings to turn Motion Photo pre-stabilization (EIS) on or off.",
+    name = "Add Motion Photo stabilization options",
+    description = "Adds Camera default (EIS + OIS), Optical only (OIS), and Off stabilization options in Motion Photo settings.",
     featureKey = "motion_photo_stabilization",
 )
 
