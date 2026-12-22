@@ -43,6 +43,10 @@ RESTART_TUNING_KEYS = (
     "pref_video_noise_reduction_key",
     "pref_video_bitrate_key",
     "pref_video_stabilization_mode_key",
+    "pref_motion_photo_res_key",
+    "pref_motion_photo_bitrate_key",
+    "pref_motion_photo_pre_key",
+    "pref_motion_photo_post_key",
 )
 
 # Native Android string resources injected into res/values/strings.xml (default EN)
@@ -282,6 +286,131 @@ SETTINGS_STRINGS = (
     ),
     ("tomte_cat_about", "About", "О приложении"),
     ("tomte_pref_about_version_fmt", "version %1$s (v%2$s)", "версия %1$s (v%2$s)"),
+    ("tomte_cat_motion_photo", "Motion Photo settings", "Настройки живых фото"),
+    ("tomte_pref_mp_audio_title", "Record audio", "Запись звука"),
+    (
+        "tomte_pref_mp_audio_desc",
+        "Capture stereo sound before and after the shutter, like iPhone Live Photos. Shows the mic indicator in Photo mode.",
+        "Записывать стереозвук до и после нажатия на спуск, как в Live Photos. В режиме «Фото» будет виден индикатор микрофона.",
+    ),
+    ("tomte_pref_mp_res_title", "Video resolution", "Разрешение видео"),
+    ("tomte_pref_mp_res_l0", "Camera default", "По умолчанию"),
+    ("tomte_pref_mp_res_l1", "HD (720p)", "HD (720p)"),
+    ("tomte_pref_mp_res_l2", "Full HD (1080p)", "Full HD (1080p)"),
+    ("tomte_pref_mp_res_l3", "4K", "4K"),
+    ("tomte_pref_mp_res_l4", "12 MP", "12 МП"),
+    (
+        "tomte_pref_mp_res_d0",
+        "Uses the camera’s standard Motion Photo resolution.",
+        "Использует стандартное разрешение живых фото камеры.",
+    ),
+    (
+        "tomte_pref_mp_res_d1",
+        "Smaller files with basic clip detail.",
+        "Меньший размер файлов с базовой детализацией.",
+    ),
+    (
+        "tomte_pref_mp_res_d2",
+        "Balanced clarity and storage use.",
+        "Баланс чёткости и размера файлов.",
+    ),
+    (
+        "tomte_pref_mp_res_d3",
+        "Sharp 4K Motion Photo clips. Uses more storage.",
+        "Чёткие клипы живых фото в 4K. Занимают больше места.",
+    ),
+    (
+        "tomte_pref_mp_res_d4",
+        "Full 12 MP frames for the highest clip detail and largest files.",
+        "Полные кадры 12 МП для максимальной детализации и самого большого размера файлов.",
+    ),
+    ("tomte_pref_mp_bitrate_title", "Video bitrate", "Битрейт видео"),
+    ("tomte_pref_mp_bitrate_l0", "Camera default", "По умолчанию"),
+    ("tomte_pref_mp_bitrate_l1", "12 Mbps", "12 Мбит/с"),
+    ("tomte_pref_mp_bitrate_l2", "38 Mbps", "38 Мбит/с"),
+    ("tomte_pref_mp_bitrate_l3", "60 Mbps", "60 Мбит/с"),
+    (
+        "tomte_pref_mp_bitrate_d0",
+        "Uses the camera’s standard Motion Photo bitrate.",
+        "Использует стандартный битрейт живых фото камеры.",
+    ),
+    (
+        "tomte_pref_mp_bitrate_d1",
+        "Compact clip size for lighter storage use.",
+        "Компактный размер клипов для экономии памяти.",
+    ),
+    (
+        "tomte_pref_mp_bitrate_d2",
+        "High detail with smoother motion.",
+        "Высокая детализация и более плавное движение.",
+    ),
+    (
+        "tomte_pref_mp_bitrate_d3",
+        "Maximum quality and detail. Uses the most storage.",
+        "Максимальное качество и детализация. Занимает больше всего места.",
+    ),
+    ("tomte_pref_mp_pre_title", "Before shutter", "До нажатия спуска"),
+    ("tomte_pref_mp_pre_l0", "Camera default (1.5 s)", "По умолчанию (1,5 с)"),
+    ("tomte_pref_mp_pre_l1", "1.0 second", "1,0 сек."),
+    ("tomte_pref_mp_pre_l2", "2.0 seconds", "2,0 сек."),
+    ("tomte_pref_mp_pre_l3", "3.0 seconds", "3,0 сек."),
+    (
+        "tomte_pref_mp_pre_d0",
+        "Records about 1.5 seconds before you press the shutter.",
+        "Записывает около 1,5 секунды до нажатия на кнопку спуска.",
+    ),
+    (
+        "tomte_pref_mp_pre_d1",
+        "Shorter lead-in clip before the photo.",
+        "Короткий фрагмент перед снимком.",
+    ),
+    (
+        "tomte_pref_mp_pre_d2",
+        "Captures more action leading up to the photo.",
+        "Захватывает больше действия перед снимком.",
+    ),
+    (
+        "tomte_pref_mp_pre_d3",
+        "Longest lead-in clip before the photo. Uses more memory and storage.",
+        "Максимальный фрагмент перед снимком. Требует больше памяти и места.",
+    ),
+    ("tomte_pref_mp_post_title", "After shutter", "После нажатия спуска"),
+    ("tomte_pref_mp_post_l0", "Camera default (1.5 s)", "По умолчанию (1,5 с)"),
+    ("tomte_pref_mp_post_l1", "1.0 second", "1,0 сек."),
+    ("tomte_pref_mp_post_l2", "2.0 seconds", "2,0 сек."),
+    ("tomte_pref_mp_post_l3", "3.0 seconds", "3,0 сек."),
+    (
+        "tomte_pref_mp_post_d0",
+        "Records about 1.5 seconds after you press the shutter.",
+        "Записывает около 1,5 секунды после нажатия на кнопку спуска.",
+    ),
+    (
+        "tomte_pref_mp_post_d1",
+        "Shorter clip ending after the photo.",
+        "Короткий фрагмент после снимка.",
+    ),
+    (
+        "tomte_pref_mp_post_d2",
+        "Captures more action after the photo.",
+        "Захватывает больше действия после снимка.",
+    ),
+    (
+        "tomte_pref_mp_post_d3",
+        "Longest clip ending after the photo. Uses more memory and storage.",
+        "Максимальный фрагмент после снимка. Требует больше памяти и места.",
+    ),
+    ("tomte_pref_mp_stab_title", "Stabilize Motion Photos", "Стабилизация живых фото"),
+    (
+        "tomte_pref_mp_stab_desc",
+        "Smooth out camera shake in Motion Photo clips. Turn off to avoid stabilization crop or warping.",
+        "Сглаживает тряску в клипах живых фото. Отключите, чтобы избежать обрезки и искажений.",
+    ),
+    ("tomte_pref_mp_rapid_title", "Keep on rapid shots", "Сохранять при быстрой съёмке"),
+    (
+        "tomte_pref_mp_rapid_desc",
+        "Keep Motion Photo clips when tapping the shutter quickly or capturing short, still scenes.",
+        "Сохранять видеоклипы при быстрых повторных снимках, а также в коротких и статичных сценах.",
+    ),
 )
 
 _EN_BY_NAME = {name: en for name, en, _ in SETTINGS_STRINGS}
@@ -806,6 +935,12 @@ def patch_settings(decoded, stock_version, patch_version):
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     const-string v1, "pref_video_selfie_mirror_key"
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
+    const-string v1, "pref_motion_photo_audio_key"
+    invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
+    const-string v1, "pref_motion_photo_stab_key"
+    invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
+    const-string v1, "pref_motion_photo_rapid_key"
+    invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     :done
     return-void
 .end method
@@ -1020,8 +1155,126 @@ def patch_settings(decoded, stock_version, patch_version):
     )
     prefs += "    :skip_video_selfie_mirror\n    :skip_advanced_video\n"
 
+    prefs += check_any_patch_jump(
+        (
+            "motion_photo_audio",
+            "motion_photo_quality",
+            "motion_photo_length",
+            "motion_photo_stabilization",
+            "motion_photo_rapid_shots",
+        ),
+        "enter_motion_photo",
+        "skip_motion_photo",
+    )
+    prefs += add_category("pref_category_motion_photo", "tomte_cat_motion_photo", PHOTO_CATEGORY, 2)
+    prefs += check_patch_jump("motion_photo_audio", "skip_mp_audio")
+    prefs += add_switch(
+        "pref_motion_photo_audio_key",
+        "tomte_pref_mp_audio_title",
+        "tomte_pref_mp_audio_desc",
+        "video",
+        False,
+    )
+    prefs += "    :skip_mp_audio\n"
+    prefs += check_patch_jump("motion_photo_quality", "skip_mp_quality")
+    prefs += add_list(
+        "pref_motion_photo_res_key",
+        "tomte_pref_mp_res_title",
+        "quality",
+        (
+            "tomte_pref_mp_res_l0",
+            "tomte_pref_mp_res_l1",
+            "tomte_pref_mp_res_l2",
+            "tomte_pref_mp_res_l3",
+            "tomte_pref_mp_res_l4",
+        ),
+        ("stock", "hd", "fhd", "4k", "12mp"),
+        (
+            "tomte_pref_mp_res_d0",
+            "tomte_pref_mp_res_d1",
+            "tomte_pref_mp_res_d2",
+            "tomte_pref_mp_res_d3",
+            "tomte_pref_mp_res_d4",
+        ),
+    )
+    prefs += add_list(
+        "pref_motion_photo_bitrate_key",
+        "tomte_pref_mp_bitrate_title",
+        "detail",
+        (
+            "tomte_pref_mp_bitrate_l0",
+            "tomte_pref_mp_bitrate_l1",
+            "tomte_pref_mp_bitrate_l2",
+            "tomte_pref_mp_bitrate_l3",
+        ),
+        ("stock", "12m", "38m", "60m"),
+        (
+            "tomte_pref_mp_bitrate_d0",
+            "tomte_pref_mp_bitrate_d1",
+            "tomte_pref_mp_bitrate_d2",
+            "tomte_pref_mp_bitrate_d3",
+        ),
+    )
+    prefs += "    :skip_mp_quality\n"
+    prefs += check_patch_jump("motion_photo_length", "skip_mp_length")
+    prefs += add_list(
+        "pref_motion_photo_pre_key",
+        "tomte_pref_mp_pre_title",
+        "time",
+        (
+            "tomte_pref_mp_pre_l0",
+            "tomte_pref_mp_pre_l1",
+            "tomte_pref_mp_pre_l2",
+            "tomte_pref_mp_pre_l3",
+        ),
+        ("stock", "1.0", "2.0", "3.0"),
+        (
+            "tomte_pref_mp_pre_d0",
+            "tomte_pref_mp_pre_d1",
+            "tomte_pref_mp_pre_d2",
+            "tomte_pref_mp_pre_d3",
+        ),
+    )
+    prefs += add_list(
+        "pref_motion_photo_post_key",
+        "tomte_pref_mp_post_title",
+        "time",
+        (
+            "tomte_pref_mp_post_l0",
+            "tomte_pref_mp_post_l1",
+            "tomte_pref_mp_post_l2",
+            "tomte_pref_mp_post_l3",
+        ),
+        ("stock", "1.0", "2.0", "3.0"),
+        (
+            "tomte_pref_mp_post_d0",
+            "tomte_pref_mp_post_d1",
+            "tomte_pref_mp_post_d2",
+            "tomte_pref_mp_post_d3",
+        ),
+    )
+    prefs += "    :skip_mp_length\n"
+    prefs += check_patch_jump("motion_photo_stabilization", "skip_mp_stab")
+    prefs += add_switch(
+        "pref_motion_photo_stab_key",
+        "tomte_pref_mp_stab_title",
+        "tomte_pref_mp_stab_desc",
+        "stabilization",
+        True,
+    )
+    prefs += "    :skip_mp_stab\n"
+    prefs += check_patch_jump("motion_photo_rapid_shots", "skip_mp_rapid")
+    prefs += add_switch(
+        "pref_motion_photo_rapid_key",
+        "tomte_pref_mp_rapid_title",
+        "tomte_pref_mp_rapid_desc",
+        "camera",
+        True,
+    )
+    prefs += "    :skip_mp_rapid\n    :skip_motion_photo\n\n"
+
     prefs += check_patch_jump("photo_timestamp", "skip_photo_timestamp")
-    prefs += add_category("pref_category_photo_timestamp", None, PHOTO_CATEGORY, 2)
+    prefs += add_category("pref_category_photo_timestamp", None, PHOTO_CATEGORY, 3)
     prefs += add_switch(
         "pref_camera_timestamp_enabled_key",
         "tomte_pref_ts_enabled_title",

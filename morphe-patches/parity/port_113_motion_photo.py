@@ -1,0 +1,429 @@
+"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.0) bytecode hooks.
+
+All 6 features are independently gated via TomteInitHelper.isPatchEnabled(key):
+  - motion_photo_audio
+  - motion_photo_quality
+  - motion_photo_length
+  - motion_photo_stabilization
+  - motion_photo_rapid_shots
+  - motion_photo_continuous_metadata
+"""
+
+from pathlib import Path
+import re
+from shutil import copyfile
+
+from port_113_features import HELPER, HELPER_PACKAGE, replace_once
+
+HERE = Path(__file__).resolve().parent
+MOTION_HELPER = f"L{HELPER_PACKAGE}/TomteMotionPhotoHelper;"
+
+MOTION_PHOTO_FLAG_ROUTES = (
+    ("camera.mts_4k", "motion_photo_quality", f"{MOTION_HELPER}->is4kEnabled()Z"),
+    ("camera.micro_prestab", "motion_photo_stabilization", f"{MOTION_HELPER}->isStabilizationEnabled()Z"),
+    ("camera.micro_ls_always_prestab", "motion_photo_stabilization", f"{MOTION_HELPER}->isStabilizationEnabled()Z"),
+)
+
+MOTION_PHOTO_CLASSES2_RELOCATE = (
+    "ohi.smali",
+    "omz.smali",
+    "omp.smali",
+)
+
+
+def build_motion_photo_flag_checks():
+    """Return smali checks routing Motion Photo feature flags in ksv.{n,u}(Lkqi;)Z.
+
+    Expects v0 to hold the non-null flag name String and v1 to be a free local.
+    Falls through to :tomte_mp_flag_done for unrelated flags, and jumps to
+    :check_other_capture_flags when a matching patch is disabled.
+    """
+    return (
+        '    const-string v1, "camera.mts_4k"\n\n'
+        "    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
+        "    move-result v1\n\n"
+        "    if-eqz v1, :tomte_mp_flag_chk_stab\n\n"
+        '    const-string v1, "motion_photo_quality"\n\n'
+        f"    invoke-static {{v1}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n\n"
+        "    move-result v1\n\n"
+        "    if-eqz v1, :check_other_capture_flags\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->is4kEnabled()Z\n\n"
+        "    move-result v0\n\n"
+        "    return v0\n\n"
+        "    :tomte_mp_flag_chk_stab\n"
+        '    const-string v1, "camera.micro_prestab"\n\n'
+        "    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
+        "    move-result v1\n\n"
+        "    if-nez v1, :tomte_mp_flag_route_stab\n\n"
+        '    const-string v1, "camera.micro_ls_always_prestab"\n\n'
+        "    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
+        "    move-result v1\n\n"
+        "    if-eqz v1, :tomte_mp_flag_done\n\n"
+        "    :tomte_mp_flag_route_stab\n"
+        '    const-string v1, "motion_photo_stabilization"\n\n'
+        f"    invoke-static {{v1}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n\n"
+        "    move-result v1\n\n"
+        "    if-eqz v1, :check_other_capture_flags\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->isStabilizationEnabled()Z\n\n"
+        "    move-result v0\n\n"
+        "    return v0\n\n"
+        "    :tomte_mp_flag_done\n"
+    )
+
+
+def patch_motion_photo_flags(decoded_or_path):
+    """Inject Motion Photo flag routes into smali_classes2/ksv.smali (idempotent).
+
+    Accepts either the decoded APK root Path or a direct Path to ksv.smali.
+    """
+    target = Path(decoded_or_path)
+    ksv = target if target.is_file() else target / "smali_classes2/ksv.smali"
+    source = ksv.read_text(encoding="utf-8")
+    if ":tomte_mp_flag_chk_stab" in source or f"{MOTION_HELPER}->is4kEnabled()Z" in source:
+        return
+
+    anchor = "    if-eqz v0, :check_other_capture_flags\n\n"
+    snippet = build_motion_photo_flag_checks()
+    patched_count = 0
+    for method_name in ("n", "u"):
+        sig = f".method public final {method_name}(Lkqi;)Z\n"
+        if sig not in source:
+            raise ValueError(f"Missing 11.3 flag reader {method_name} in {ksv.name}")
+        start = source.index(sig)
+        end = source.index(".end method", start)
+        body = source[start:end]
+        if body.count(anchor) != 1:
+            raise ValueError(
+                f"Expected single null-guard anchor in ksv.{method_name}(Lkqi;)Z"
+            )
+        # Ensure .locals >= 2 (v0, v1 used by snippet).
+        body = re.sub(
+            r"(\.locals )([01])\n",
+            r"\g<1>2\n",
+            body,
+            count=1,
+        )
+        body = body.replace(anchor, anchor + snippet, 1)
+        source = source[:start] + body + source[end:]
+        patched_count += 1
+
+    if patched_count != 2:
+        raise ValueError(f"Expected 2 patched methods in ksv.smali, got {patched_count}")
+    ksv.write_text(source, encoding="utf-8")
+
+
+def _install_helper(decoded):
+    helper_dir = decoded / "smali_classes3" / HELPER_PACKAGE
+    helper_dir.mkdir(parents=True, exist_ok=True)
+    copyfile(HERE / "motion_photo_113.smali", helper_dir / "TomteMotionPhotoHelper.smali")
+
+
+def _patch_audio(decoded):
+    # 1. may.a: scale audio ring buffer eviction horizon with configured pre-shutter length.
+    #    Stock 11.3 already passes AtomicBoolean(true) for Lmhn.b (v2) and 0x59682f00 (1.5s ns).
+    replace_once(
+        decoded / "smali/may.smali",
+        "    new-instance v3, Lmhn;\n\n"
+        "    const-wide/32 v4, 0x59682f00\n\n"
+        "    invoke-direct {v3, v1, v2, v4, v5}, Lmhn;-><init>(Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/util/concurrent/atomic/AtomicBoolean;J)V",
+        "    new-instance v3, Lmhn;\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->getPreShutterNs()J\n\n"
+        "    move-result-wide v4\n\n"
+        "    invoke-direct {v3, v1, v2, v4, v5}, Lmhn;-><init>(Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/util/concurrent/atomic/AtomicBoolean;J)V",
+        ".method public final synthetic a()Ljava/lang/Object;",
+    )
+
+    # 2. oik.c: cache Lmig sampler and start immediately when Motion Photo audio is enabled.
+    replace_once(
+        decoded / "smali/oik.smali",
+        "    invoke-direct {v2, v1, v0, p2, p1}, Luhf;-><init>(Lwrd;Laabu;Loin;Lwkk;)V\n\n"
+        "    iput-object v2, p0, Loik;->n:Luhf;",
+        "    invoke-direct {v2, v1, v0, p2, p1}, Luhf;-><init>(Lwrd;Laabu;Loin;Lwkk;)V\n\n"
+        "    iput-object v2, p0, Loik;->n:Luhf;\n\n"
+        "    iget-object v0, p0, Loik;->a:Lymt;\n\n"
+        f"    invoke-static {{v0}}, {MOTION_HELPER}->onAudioSessionStart(Lymt;)V",
+        ".method public final declared-synchronized c(Lwkk;Loin;)V",
+    )
+
+    # 3. oik.b: keep audio sampler warm between shots when Motion Photo audio is enabled.
+    replace_once(
+        decoded / "smali/oik.smali",
+        "    if-ltz v1, :cond_3\n\n"
+        "    invoke-virtual {v0}, Lymt;->c()Ljava/lang/Object;\n\n"
+        "    move-result-object v0\n\n"
+        "    check-cast v0, Lmig;\n\n"
+        "    invoke-virtual {v0}, Lmig;->b()V",
+        "    if-ltz v1, :cond_3\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->isAudioEnabled()Z\n\n"
+        "    move-result v1\n\n"
+        "    if-nez v1, :cond_3\n\n"
+        "    invoke-virtual {v0}, Lymt;->c()Ljava/lang/Object;\n\n"
+        "    move-result-object v0\n\n"
+        "    check-cast v0, Lmig;\n\n"
+        "    invoke-virtual {v0}, Lmig;->b()V",
+        ".method public final declared-synchronized b()V",
+    )
+
+    # 4. oik.close: immediately stop audio sampler outside monitor when Photo session closes.
+    replace_once(
+        decoded / "smali/oik.smali",
+        "    monitor-exit p0\n\n"
+        "    return-void",
+        "    monitor-exit p0\n\n"
+        "    iget-object v0, p0, Loik;->a:Lymt;\n\n"
+        f"    invoke-static {{v0}}, {MOTION_HELPER}->onAudioSessionClose(Lymt;)V\n\n"
+        "    return-void",
+        ".method public final declared-synchronized close()V",
+    )
+
+    # 5. ojc.c: start/stop Lmig immediately on buffering state transitions (prevents Video mode mic conflicts).
+    replace_once(
+        decoded / "smali/ojc.smali",
+        "    invoke-virtual {v1, v2}, Lmho;->b(Z)V\n\n"
+        "    goto :goto_1",
+        "    invoke-virtual {v1, v2}, Lmho;->b(Z)V\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->onAudioBufferingEnabled()V\n\n"
+        "    goto :goto_1",
+        ".method private final c()V",
+    )
+    replace_once(
+        decoded / "smali/ojc.smali",
+        "    invoke-virtual {v2, v1}, Lmho;->b(Z)V\n\n"
+        "    :cond_3",
+        "    invoke-virtual {v2, v1}, Lmho;->b(Z)V\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->onAudioBufferingDisabled()V\n\n"
+        "    :cond_3",
+        ".method private final c()V",
+    )
+
+    # 6. ohl.a: safety-net start of Lmig for regular Motion Photos (v7 == 0) when audio is enabled.
+    replace_once(
+        decoded / "smali/ohl.smali",
+        "    if-eqz v7, :cond_6\n\n"
+        "    iget-object v0, v1, Lohl;->z:Lomu;\n\n"
+        "    iget-object v0, v0, Lomu;->d:Ljava/util/concurrent/atomic/AtomicBoolean;\n\n"
+        "    invoke-virtual {v0, v8}, Ljava/util/concurrent/atomic/AtomicBoolean;->set(Z)V\n\n"
+        "    iget-object v0, v1, Lohl;->g:Lymt;",
+        "    if-nez v7, :tomte_mp_aud_ls\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->isAudioEnabled()Z\n\n"
+        "    move-result v0\n\n"
+        "    if-eqz v0, :cond_6\n\n"
+        "    goto :tomte_mp_aud_start\n\n"
+        "    :tomte_mp_aud_ls\n"
+        "    iget-object v0, v1, Lohl;->z:Lomu;\n\n"
+        "    iget-object v0, v0, Lomu;->d:Ljava/util/concurrent/atomic/AtomicBoolean;\n\n"
+        "    invoke-virtual {v0, v8}, Ljava/util/concurrent/atomic/AtomicBoolean;->set(Z)V\n\n"
+        "    :tomte_mp_aud_start\n"
+        "    iget-object v0, v1, Lohl;->g:Lymt;",
+        ".method public final declared-synchronized a(Lreq;IZLymt;)Lohy;",
+    )
+
+    # 7. oin.e: extend regular Motion Photo audio tail grace (66,666 us -> 200,000 us when audio is enabled).
+    replace_once(
+        decoded / "smali/oin.smali",
+        "    const-wide/32 v12, 0x1046a",
+        f"    invoke-static {{v6}}, {MOTION_HELPER}->getAudioTailGraceUs(Z)J\n\n"
+        "    move-result-wide v12",
+        ".method public final e(J)Lxqp;",
+    )
+
+
+def _patch_quality(decoded):
+    onm = decoded / "smali/onm.smali"
+    replace_once(
+        onm,
+        "    :goto_0\n"
+        "    return-object p0",
+        "    :goto_0\n"
+        f"    invoke-static {{p0, p1}}, {MOTION_HELPER}->overrideSize(Landroid/util/Size;Z)Landroid/util/Size;\n\n"
+        "    move-result-object p0\n\n"
+        "    return-object p0",
+        ".method public static b(ZZZ)Landroid/util/Size;",
+    )
+    replace_once(
+        onm,
+        "    :goto_0\n"
+        "    return p0",
+        "    :goto_0\n"
+        f"    invoke-static {{p0}}, {MOTION_HELPER}->overrideBitrate(I)I\n\n"
+        "    move-result p0\n\n"
+        "    return p0",
+        ".method public static c(Lksv;ZZ)I",
+    )
+
+
+def _patch_length(decoded):
+    omz = decoded / "smali_classes2/omz.smali"
+    replace_once(
+        omz,
+        "    const-wide/32 v2, -0x16e360",
+        f"    invoke-static {{}}, {MOTION_HELPER}->getNegPreShutterUs()J\n\n"
+        "    move-result-wide v2",
+        ".method public final b()J",
+    )
+    replace_once(
+        omz,
+        "    const-wide/32 v13, -0x59682f00",
+        f"    invoke-static {{}}, {MOTION_HELPER}->getNegPreShutterNs()J\n\n"
+        "    move-result-wide v13",
+        ".method public final b()J",
+    )
+    replace_once(
+        omz,
+        "    const-wide/32 v6, 0x59682f00",
+        f"    invoke-static {{}}, {MOTION_HELPER}->getPostShutterNs()J\n\n"
+        "    move-result-wide v6",
+        ".method private final f(Lqsz;)Lymt;",
+    )
+    replace_once(
+        decoded / "smali/ohv.smali",
+        "    const-wide/32 v3, -0x16e360",
+        f"    invoke-static {{}}, {MOTION_HELPER}->getNegPreShutterUs()J\n\n"
+        "    move-result-wide v3",
+        ".method public final hU()V",
+    )
+    replace_once(
+        decoded / "smali/ohl.smali",
+        "    const-wide/32 v2, 0x59682f00",
+        f"    invoke-static {{}}, {MOTION_HELPER}->getPostShutterNs()J\n\n"
+        "    move-result-wide v2",
+        ".method public constructor <init>(",
+    )
+    replace_once(
+        decoded / "smali/odk.smali",
+        "    const-wide/32 v1, 0x59682f00",
+        f"    invoke-static {{}}, {MOTION_HELPER}->getPostShutterNs()J\n\n"
+        "    move-result-wide v1",
+        ".method public final a(Ljava/lang/Object;)V",
+    )
+    replace_once(
+        decoded / "smali_classes2/omp.smali",
+        "    const-wide/32 v6, 0x2dc6c0",
+        f"    invoke-static {{}}, {MOTION_HELPER}->getTotalMaxUs()J\n\n"
+        "    move-result-wide v6",
+        ".method public final declared-synchronized d()V",
+    )
+    replace_once(
+        decoded / "smali/msd.smali",
+        "    const-wide/32 v6, 0x2dc6c0",
+        f"    invoke-static {{}}, {MOTION_HELPER}->getTotalMaxUs()J\n\n"
+        "    move-result-wide v6",
+        ".method public final close()V",
+    )
+    replace_once(
+        decoded / "smali/ojt.smali",
+        "    const-wide/32 v1, 0x2dc6c0",
+        f"    invoke-static {{}}, {MOTION_HELPER}->getTotalMaxUs()J\n\n"
+        "    move-result-wide v1",
+        ".method public constructor <init>(",
+    )
+
+
+def _patch_rapid_shots(decoded):
+    # 1. odk.a case 12: skip MV_BUTTON_MASH cancellation when rapid retention is enabled.
+    replace_once(
+        decoded / "smali/odk.smali",
+        "    sget-object v2, Lona;->r:Lona;\n\n"
+        "    invoke-virtual {p0, p1, v0, v1, v2}, Lomz;->c(Lomw;JLona;)V\n\n"
+        "    return-void",
+        "    sget-object v2, Lona;->r:Lona;\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->isRapidRetentionEnabled()Z\n\n"
+        "    move-result v3\n\n"
+        "    if-nez v3, :tomte_skip_mash\n\n"
+        "    invoke-virtual {p0, p1, v0, v1, v2}, Lomz;->c(Lomw;JLona;)V\n\n"
+        "    :tomte_skip_mash\n"
+        "    return-void",
+        ".method public final a(Ljava/lang/Object;)V",
+    )
+
+    # 2. ohl.a: skip timestamp-overlap skip branch so rapid consecutive shots still get clips.
+    replace_once(
+        decoded / "smali/ohl.smali",
+        "    cmp-long v0, v11, v13\n\n"
+        "    if-lez v0, :cond_a\n\n"
+        "    iget-object v0, v1, Lohl;->r:Luwc;",
+        "    cmp-long v0, v11, v13\n\n"
+        "    if-lez v0, :cond_a\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->isRapidRetentionEnabled()Z\n\n"
+        "    move-result v0\n\n"
+        "    if-nez v0, :cond_a\n\n"
+        "    iget-object v0, v1, Lohl;->r:Luwc;",
+        ".method public final declared-synchronized a(Lreq;IZLymt;)Lohy;",
+    )
+
+    # 3. omz.c: for normal Motion Photos (this.z == 1), finalize instead of cancelling on
+    #    STATIC_SCENE_OR_NO_BETTER_FRAME / START_TOO_CLOSE_TO_SHUTTER / TOO_SHORT.
+    replace_once(
+        decoded / "smali_classes2/omz.smali",
+        "    :cond_9\n"
+        "    if-eqz v0, :cond_a\n\n"
+        "    if-nez v1, :cond_a\n\n"
+        "    sget-object p0, Lomn;->d:Lomn;",
+        "    :cond_9\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->isRapidRetentionEnabled()Z\n\n"
+        "    move-result v6\n\n"
+        "    if-eqz v6, :tomte_omz_stock_cancel\n\n"
+        "    cmp-long v6, v3, p2\n\n"
+        "    if-gtz v6, :tomte_omz_finish\n\n"
+        "    const-wide/32 v6, 0x8235\n\n"
+        "    add-long v3, p2, v6\n\n"
+        "    :tomte_omz_finish\n"
+        "    invoke-interface {p1, v3, v4, p4}, Lomw;->b(JLona;)V\n\n"
+        "    goto :goto_4\n\n"
+        "    :tomte_omz_stock_cancel\n"
+        "    if-eqz v0, :cond_a\n\n"
+        "    if-nez v1, :cond_a\n\n"
+        "    sget-object p0, Lomn;->d:Lomn;",
+        ".method public final c(Lomw;JLona;)V",
+    )
+
+
+def _patch_continuous_metadata(decoded):
+    # 1. ohl.<init>: rotate session UUID when a new Photo session opens.
+    replace_once(
+        decoded / "smali/ohl.smali",
+        "    sget-object p0, Lkqt;->a:Lkqi;\n\n"
+        "    return-void",
+        "    sget-object p0, Lkqt;->a:Lkqi;\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->rotateSessionId()V\n\n"
+        "    return-void",
+        ".method public constructor <init>(",
+    )
+
+    # 2. ohi.b: write MotionPhotoSessionId / ClipStartUs / ClipEndUs / ShutterUs before Lwhu->G.
+    ohi = decoded / "smali_classes2/ohi.smali"
+    # MP v2 branch (:goto_3)
+    replace_once(
+        ohi,
+        "    :goto_3\n"
+        "    invoke-static {v12, v14, v5, v0, v4}, Lwhu;->G(Ltpw;Lhat;Lhat;Lwje;Ljava/io/OutputStream;)V",
+        "    :goto_3\n"
+        f"    invoke-static {{v14, v2, v9, v10}}, {MOTION_HELPER}->writeContinuousMetadata(Lhat;Lohk;J)V\n\n"
+        "    invoke-static {v12, v14, v5, v0, v4}, Lwhu;->G(Ltpw;Lhat;Lhat;Lwje;Ljava/io/OutputStream;)V",
+        ".method public final b(Ljava/lang/Object;)V",
+    )
+    # Legacy MV v1 branch (before Long.valueOf(v9, v10) overwrites v9!)
+    replace_once(
+        ohi,
+        '    const-string v11, "MicroVideoPresentationTimestampUs"\n\n'
+        "    invoke-static {v9, v10}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;",
+        f"    invoke-static {{v14, v2, v9, v10}}, {MOTION_HELPER}->writeContinuousMetadata(Lhat;Lohk;J)V\n\n"
+        '    const-string v11, "MicroVideoPresentationTimestampUs"\n\n'
+        "    invoke-static {v9, v10}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;",
+        ".method public final b(Ljava/lang/Object;)V",
+    )
+
+
+def patch_motion_photo(decoded):
+    """Install TomteMotionPhotoHelper and apply all 6 Motion Photo Suite hooks."""
+    decoded = Path(decoded)
+    _install_helper(decoded)
+    _patch_audio(decoded)
+    _patch_quality(decoded)
+    _patch_length(decoded)
+    _patch_rapid_shots(decoded)
+    _patch_continuous_metadata(decoded)
+    # Wire ksv flag routes when patch_disabled_capture_features has already run.
+    ksv = decoded / "smali_classes2/ksv.smali"
+    if ksv.exists() and ":check_other_capture_flags" in ksv.read_text(encoding="utf-8"):
+        patch_motion_photo_flags(ksv)

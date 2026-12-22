@@ -1,5 +1,5 @@
 {
-  "version": "1.1.9",
+  "version": "1.2.0",
   "patches": [
     {
       "name": "Add option to save selfie videos as previewed",
@@ -326,6 +326,144 @@
     {
       "name": "Add photo timestamp watermark option",
       "description": "Adds configurable photo watermark options for phone model, date, time, look name, and custom signature.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add iPhone-style audio to Motion Photos",
+      "description": "Adds a Motion Photo settings toggle to record continuous pre- and post-shutter stereo 48 kHz AAC audio in Motion Photos.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add Motion Photo quality options",
+      "description": "Adds resolution (720p, 1080p, 4K, 12MP) and bitrate (12, 38, 60 Mbps) options in Motion Photo settings.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add Motion Photo length options",
+      "description": "Adds configurable pre-shutter and post-shutter duration options (1.0 s to 3.0 s) in Motion Photo settings.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add Motion Photo stabilization toggle",
+      "description": "Adds a toggle in Motion Photo settings to turn Motion Photo pre-stabilization (EIS) on or off.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Keep Motion Photos on rapid shots",
+      "description": "Adds a toggle in Motion Photo settings to keep Motion Photo clips during rapid consecutive shots and short or static scenes.",
+      "default": true,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.GoogleCamera",
+          "name": "Pixel Camera",
+          "description": "Google Pixel Camera 11.3 with modular feature toggles",
+          "apkFileType": "APKM_REQUIRED",
+          "appIconColor": "#4285F4",
+          "targets": [
+            {
+              "version": "11.3.038.1025013078.20",
+              "isExperimental": false,
+              "minSdk": 31,
+              "description": "Full official Pixel Camera 11.3 APKM"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Add continuous playback metadata to Motion Photos",
+      "description": "Injects session ID and exact CLOCK_BOOTTIME clip boundary timestamps into Motion Photo XMP metadata for seamless gallery playback.",
       "default": true,
       "dependencies": [],
       "compatiblePackages": [

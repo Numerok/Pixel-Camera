@@ -31,6 +31,7 @@ from port_113_features import (
     patch_zoom_and_focal_cycling,
     replace_once,
 )
+from port_113_motion_photo import MOTION_PHOTO_CLASSES2_RELOCATE, patch_motion_photo
 from port_113_settings import patch_settings, patch_settings_resources
 
 
@@ -41,7 +42,7 @@ STOCK_PACKAGE = "com.google.android.GoogleCamera"
 MORPHE_PACKAGE = "com.google.android.GoogleCamera.morphe"
 ENG_PACKAGE = "com.google.android.GoogleCameraEng"
 STOCK_VERSION = "11.3.038.1025013078.20"
-PATCH_VERSION = "1.1.9"
+PATCH_VERSION = "1.2.0"
 LOOKS_LIBRARY = "lib/arm64-v8a/libpropatcher.so"
 DEX_DIRS = {
     "classes.dex": "smali",
@@ -68,6 +69,7 @@ def patch_smali(decoded, package_name, fast_night_sight=False):
     patch_quick_access(decoded)
     patch_camera_metadata(decoded)
     patch_looks(decoded, camera)
+    patch_motion_photo(decoded)
     patch_capture(decoded)
     if fast_night_sight:
         patch_fast_night_sight(decoded)
@@ -83,6 +85,7 @@ def patch_smali(decoded, package_name, fast_night_sight=False):
     for name in (
         "rix.smali", "uyz.smali", "qzg.smali", "mjw.smali", "mka.smali", "mjs.smali", "jnt.smali", "qyx.smali",
         "jea.smali", "jeh.smali", "pij.smali", "ryz.smali", "ryi.smali",
+        *MOTION_PHOTO_CLASSES2_RELOCATE,
     ):
         src = decoded / "smali_classes2" / name
         if src.exists():

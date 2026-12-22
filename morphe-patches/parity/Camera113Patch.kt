@@ -258,3 +258,45 @@ val photoTimestampPatch = featureTogglePatch(
     description = "Adds configurable photo watermark options for phone model, date, time, look name, and custom signature.",
     featureKey = "photo_timestamp",
 )
+
+@Suppress("unused")
+val motionPhotoAudioPatch = featureTogglePatch(
+    name = "Add iPhone-style audio to Motion Photos",
+    description = "Adds a Motion Photo settings toggle to record continuous pre- and post-shutter stereo 48 kHz AAC audio in Motion Photos.",
+    featureKey = "motion_photo_audio",
+)
+
+@Suppress("unused")
+val motionPhotoQualityPatch = featureTogglePatch(
+    name = "Add Motion Photo quality options",
+    description = "Adds resolution (720p, 1080p, 4K, 12MP) and bitrate (12, 38, 60 Mbps) options in Motion Photo settings.",
+    featureKey = "motion_photo_quality",
+)
+
+@Suppress("unused")
+val motionPhotoLengthPatch = featureTogglePatch(
+    name = "Add Motion Photo length options",
+    description = "Adds configurable pre-shutter and post-shutter duration options (1.0 s to 3.0 s) in Motion Photo settings.",
+    featureKey = "motion_photo_length",
+)
+
+@Suppress("unused")
+val motionPhotoStabilizationPatch = featureTogglePatch(
+    name = "Add Motion Photo stabilization toggle",
+    description = "Adds a toggle in Motion Photo settings to turn Motion Photo pre-stabilization (EIS) on or off.",
+    featureKey = "motion_photo_stabilization",
+)
+
+@Suppress("unused")
+val motionPhotoRapidShotsPatch = featureTogglePatch(
+    name = "Keep Motion Photos on rapid shots",
+    description = "Adds a toggle in Motion Photo settings to keep Motion Photo clips during rapid consecutive shots and short or static scenes.",
+    featureKey = "motion_photo_rapid_shots",
+)
+
+@Suppress("unused")
+val motionPhotoContinuousMetadataPatch = featureTogglePatch(
+    name = "Add continuous playback metadata to Motion Photos",
+    description = "Injects session ID and exact CLOCK_BOOTTIME clip boundary timestamps into Motion Photo XMP metadata for seamless gallery playback.",
+    featureKey = "motion_photo_continuous_metadata",
+)
