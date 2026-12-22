@@ -314,3 +314,10 @@ val removeRawPreviewPatch = featureTogglePatch(
     description = "Adds a toggle in Settings to strip the embedded JPEG preview (IFD0) from saved DNG RAW files so gallery apps like Google Photos decode the actual RAW.",
     featureKey = "remove_raw_preview",
 )
+
+@Suppress("unused")
+val manual3aLocksPatch = featureTogglePatch(
+    name = "Add AE / AF / WB lock controls",
+    description = "Adds individual AE, AF, and WB lock pills docked to the Quick Access rail (configurable Left/Right/Off in Settings) plus viewfinder tap+hold to toggle all 3 locks at once.",
+    featureKey = "manual_3a_locks",
+)

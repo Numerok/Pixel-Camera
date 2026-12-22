@@ -161,6 +161,25 @@ SETTINGS_STRINGS = (
         "Strip the embedded JPEG preview from DNG files so gallery apps decode the actual RAW",
         "Удаляет встроенное JPEG-превью из DNG, чтобы галерея декодировала сам RAW",
     ),
+    ("tomte_pref_3a_lock_side_title", "AE / AF / WB lock controls", "Блокировка AE / AF / WB"),
+    ("tomte_pref_3a_lock_side_l0", "Left rail", "Левая панель"),
+    ("tomte_pref_3a_lock_side_l1", "Right rail", "Правая панель"),
+    ("tomte_pref_3a_lock_side_l2", "Off", "Выкл."),
+    (
+        "tomte_pref_3a_lock_side_d0",
+        "Show AE / AF / WB lock pills docked to the left Quick Access rail. Tap+hold viewfinder to toggle all 3.",
+        "Показывать кнопки блокировки AE / AF / WB на левой панели быстрого доступа. Удерживайте видоискатель для всех 3.",
+    ),
+    (
+        "tomte_pref_3a_lock_side_d1",
+        "Show AE / AF / WB lock pills docked to the right Quick Access rail. Tap+hold viewfinder to toggle all 3.",
+        "Показывать кнопки блокировки AE / AF / WB на правой панели быстрого доступа. Удерживайте видоискатель для всех 3.",
+    ),
+    (
+        "tomte_pref_3a_lock_side_d2",
+        "Disable on-screen AE / AF / WB lock pills and viewfinder tap+hold lock.",
+        "Отключить кнопки блокировки AE / AF / WB и блокировку удержанием видоискателя.",
+    ),
     ("tomte_cat_advanced_video", "Advanced video settings", "Расширенные настройки видео"),
     ("tomte_pref_video_sharp_title", "Video sharpness", "Резкость видео"),
     ("tomte_pref_video_sharp_l0", "Camera default", "По умолчанию"),
@@ -970,6 +989,25 @@ def patch_settings(decoded, stock_version, patch_version):
     return-void
 .end method
 
+.method private static migrateStringPref(Landroid/content/SharedPreferences;{STRING})V
+    .locals 2
+    invoke-interface {{p0}}, Landroid/content/SharedPreferences;->getAll()Ljava/util/Map;
+    move-result-object v0
+    if-eqz v0, :done
+    invoke-interface {{v0, p1}}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;
+    move-result-object v0
+    if-eqz v0, :done
+    instance-of v1, v0, {STRING}
+    if-nez v1, :done
+    invoke-interface {{p0}}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
+    move-result-object v1
+    invoke-interface {{v1, p1}}, Landroid/content/SharedPreferences$Editor;->remove(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+    move-result-object v1
+    invoke-interface {{v1}}, Landroid/content/SharedPreferences$Editor;->apply()V
+    :done
+    return-void
+.end method
+
 .method private static migrateRawPreference({GROUP})V
     .locals 2
     iget-object v0, p0, {PREF}->k:Lgep;
@@ -987,6 +1025,8 @@ def patch_settings(decoded, stock_version, patch_version):
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     const-string v1, "pref_remove_raw_preview_key"
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
+    const-string v1, "pref_3a_lock_side_key"
+    invoke-static {{v0, v1}}, {SETTINGS}->migrateStringPref(Landroid/content/SharedPreferences;{STRING})V
     const-string v1, "pref_camera_timestamp_enabled_key"
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     const-string v1, "pref_camera_timestamp_model_key"
@@ -1110,7 +1150,7 @@ def patch_settings(decoded, stock_version, patch_version):
     :skip_max_brightness
 """
     prefs += check_any_patch_jump(
-        ("camera_looks", "photo_quality", "zoom_10x", "raw_options", "remove_raw_preview"),
+        ("camera_looks", "photo_quality", "zoom_10x", "raw_options", "remove_raw_preview", "manual_3a_locks"),
         "enter_advanced_photo",
         "skip_advanced_photo",
     )
@@ -1176,7 +1216,25 @@ def patch_settings(decoded, stock_version, patch_version):
         "raw",
         False,
     )
-    prefs += "    :skip_remove_raw_preview\n    :skip_advanced_photo\n"
+    prefs += "    :skip_remove_raw_preview\n"
+    prefs += check_patch_jump("manual_3a_locks", "skip_manual_3a_locks")
+    prefs += add_list(
+        "pref_3a_lock_side_key",
+        "tomte_pref_3a_lock_side_title",
+        "stabilization",
+        (
+            "tomte_pref_3a_lock_side_l0",
+            "tomte_pref_3a_lock_side_l1",
+            "tomte_pref_3a_lock_side_l2",
+        ),
+        ("left", "right", "off"),
+        (
+            "tomte_pref_3a_lock_side_d0",
+            "tomte_pref_3a_lock_side_d1",
+            "tomte_pref_3a_lock_side_d2",
+        ),
+    )
+    prefs += "    :skip_manual_3a_locks\n    :skip_advanced_photo\n"
 
     prefs += check_any_patch_jump(
         ("video_tuning", "selfie_video_mirror"),

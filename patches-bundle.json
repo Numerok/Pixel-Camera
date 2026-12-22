@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T20:04:00",
-  "description": "Pixel Camera 11.3 (v1.2.4): Make Remove RAW embedded preview a runtime Settings switch (default Off) inside Advanced photo settings with EN/RU localization.",
-  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.2.4/morphe-patches-pixelcamera-1.2.4.mpp",
+  "created_at": "2026-12-22T21:58:00",
+  "description": "Pixel Camera 11.3 (v1.2.5): Add individual AE / AF / WB lock pills docked to the Quick Access rail (Left/Right/Off in Settings, EN/RU) plus viewfinder tap+hold to toggle all 3 locks at once.",
+  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.2.5/morphe-patches-pixelcamera-1.2.5.mpp",
   "signature_download_url": "",
-  "version": "1.2.4"
+  "version": "1.2.5"
 }

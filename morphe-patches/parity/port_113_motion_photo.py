@@ -1,4 +1,4 @@
-"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.3) bytecode hooks + shutter sound + RAW preview strip.
+"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.5) bytecode hooks + shutter sound + RAW preview strip + 3A locks.
 
 All 6 features are independently gated via TomteInitHelper.isPatchEnabled(key):
   - motion_photo_audio
@@ -18,6 +18,7 @@ from port_113_features import HELPER, HELPER_PACKAGE, replace_once
 HERE = Path(__file__).resolve().parent
 MOTION_HELPER = f"L{HELPER_PACKAGE}/TomteMotionPhotoHelper;"
 DNG_HELPER = f"L{HELPER_PACKAGE}/TomteDngHelper;"
+LOCK_3A_HELPER = f"L{HELPER_PACKAGE}/Tomte3aLockHelper;"
 
 MOTION_PHOTO_FLAG_ROUTES = (
     ("camera.mts_4k", "motion_photo_quality", f"{MOTION_HELPER}->is4kEnabled()Z"),
@@ -119,6 +120,7 @@ def _install_helper(decoded):
     helper_dir.mkdir(parents=True, exist_ok=True)
     copyfile(HERE / "motion_photo_113.smali", helper_dir / "TomteMotionPhotoHelper.smali")
     copyfile(HERE / "dng_preview_113.smali", helper_dir / "TomteDngHelper.smali")
+    copyfile(HERE / "lock_3a_113.smali", helper_dir / "Tomte3aLockHelper.smali")
 
 
 def _patch_audio(decoded):
@@ -611,8 +613,83 @@ def patch_raw_preview_strip(decoded):
     )
 
 
+def patch_3a_locks(decoded):
+    """Hook CaptureRequest.Builder, frame results, viewfinder long-press, and CameraActivity lifecycle for AE/AF/WB locks."""
+    decoded = Path(decoded)
+
+    # 1. tk.smali: apply AE/AF/WB locks right before CaptureRequest.Builder.build() (Photo & Video).
+    tk = decoded / "smali/tk.smali"
+    apply_call = f"{LOCK_3A_HELPER}->applyLocksToBuilder(Landroid/hardware/camera2/CaptureRequest$Builder;)V"
+    if apply_call not in tk.read_text(encoding="utf-8"):
+        replace_once(
+            tk,
+            "    invoke-virtual {v8}, Landroid/hardware/camera2/CaptureRequest$Builder;->build()Landroid/hardware/camera2/CaptureRequest;",
+            f"    invoke-static {{v8}}, {apply_call}\n\n"
+            "    invoke-virtual {v8}, Landroid/hardware/camera2/CaptureRequest$Builder;->build()Landroid/hardware/camera2/CaptureRequest;",
+            ".method public final synthetic a(ZLjava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Laaas;Ljava/util/List;)Ltj;",
+        )
+
+    # 2. qsz.smali: report cameraId, LENS_FOCUS_DISTANCE, and LENS_FOCAL_LENGTH for AF lock & lens-switch unlock.
+    qsz = decoded / "smali/qsz.smali"
+    frame_call = f"{LOCK_3A_HELPER}->onFrameResult(Ljava/lang/String;FF)V"
+    if frame_call not in qsz.read_text(encoding="utf-8"):
+        replace_once(
+            qsz,
+            "    iput-object v13, v0, Lqsz;->d:Landroid/graphics/Point;\n\n"
+            "    return-void",
+            "    iput-object v13, v0, Lqsz;->d:Landroid/graphics/Point;\n\n"
+            "    iget-object v1, v0, Lqsz;->a:Ljava/lang/String;\n\n"
+            "    iget v2, v0, Lqsz;->l:F\n\n"
+            "    iget v3, v0, Lqsz;->k:F\n\n"
+            f"    invoke-static {{v1, v2, v3}}, {frame_call}\n\n"
+            "    return-void",
+            ".method private constructor <init>(Lvow;ILandroid/graphics/Rect;Ljava/lang/String;Landroid/graphics/Rect;JJF)V",
+        )
+
+    # 3. tlb.smali: viewfinder tap+hold toggles all 3 locks when manual_3a_locks is active.
+    tlb = decoded / "smali/tlb.smali"
+    longpress_call = f"{LOCK_3A_HELPER}->onViewfinderLongPress()Z"
+    if longpress_call not in tlb.read_text(encoding="utf-8"):
+        replace_once(
+            tlb,
+            "    .locals 2\n\n"
+            "    iget-object p0, p0, Ltlb;->a:Ltld;",
+            "    .locals 2\n\n"
+            f"    invoke-static {{}}, {longpress_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :tomte_stock_longpress\n\n"
+            "    return-void\n\n"
+            "    :tomte_stock_longpress\n"
+            "    iget-object p0, p0, Ltlb;->a:Ltld;",
+            ".method public final onLongPress(Landroid/view/MotionEvent;)V",
+        )
+
+    # 4. CameraActivity.smali: attach/refresh pills on resume (before p0 is clobbered to Lksv) and hide on pause.
+    ca = decoded / "smali/com/google/android/apps/camera/activity/main/CameraActivity.smali"
+    resume_call = f"{LOCK_3A_HELPER}->onActivityResumed(Landroid/app/Activity;)V"
+    if resume_call not in ca.read_text(encoding="utf-8"):
+        replace_once(
+            ca,
+            "    iget-object p0, p0, Lcom/google/android/apps/camera/activity/main/CameraActivity;->v:Lksv;\n\n"
+            "    invoke-static {p0}, Lrql;->p(Lksv;)V",
+            f"    invoke-static {{p0}}, {resume_call}\n\n"
+            "    iget-object p0, p0, Lcom/google/android/apps/camera/activity/main/CameraActivity;->v:Lksv;\n\n"
+            "    invoke-static {p0}, Lrql;->p(Lksv;)V",
+            ".method protected final onResume()V",
+        )
+    pause_call = f"{LOCK_3A_HELPER}->onActivityPaused(Landroid/app/Activity;)V"
+    if pause_call not in ca.read_text(encoding="utf-8"):
+        replace_once(
+            ca,
+            "    invoke-super {p0}, Lihv;->onPause()V",
+            f"    invoke-static {{p0}}, {pause_call}\n\n"
+            "    invoke-super {p0}, Lihv;->onPause()V",
+            ".method protected onPause()V",
+        )
+
+
 def patch_motion_photo(decoded):
-    """Install TomteMotionPhotoHelper + TomteDngHelper and apply all hooks."""
+    """Install TomteMotionPhotoHelper + TomteDngHelper + Tomte3aLockHelper and apply all hooks."""
     decoded = Path(decoded)
     _install_helper(decoded)
     _patch_audio(decoded)
@@ -623,6 +700,7 @@ def patch_motion_photo(decoded):
     _patch_photo_stabilization(decoded)
     patch_shutter_sound(decoded)
     patch_raw_preview_strip(decoded)
+    patch_3a_locks(decoded)
     # Wire ksv flag routes when patch_disabled_capture_features has already run.
     ksv = decoded / "smali_classes2/ksv.smali"
     if ksv.exists() and ":check_other_capture_flags" in ksv.read_text(encoding="utf-8"):
