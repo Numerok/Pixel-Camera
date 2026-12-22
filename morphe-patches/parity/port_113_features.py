@@ -1435,6 +1435,12 @@ def patch_looks(decoded, camera):
     pref_ctrl = decoded / "smali_classes2/qyx.smali"
     replace_once(
         pref_ctrl,
+        "    .locals 0",
+        "    .locals 1",
+        ".method public constructor <init>",
+    )
+    replace_once(
+        pref_ctrl,
         "    iput-boolean p1, p0, Lqyx;->f:Z",
         '    const-string v0, "camera_looks"\n\n'
         f"    invoke-static {{v0}}, {HELPER}->isPatchEnabled(Ljava/lang/String;)Z\n\n"

@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T13:25:00",
-  "description": "Pixel Camera 11.3 (v1.1.7): Individual selectable Morphe toggles for every feature, native English + Russian (ru) Android localization, and Save selfie videos as previewed (EGL/OpenGL surface relay for Pixel 6-10 including Pixel 10 Pro + native HAL fast-path for Pixel 11+).",
-  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.1.7/morphe-patches-pixelcamera-1.1.7.mpp",
+  "created_at": "2026-12-22T13:35:00",
+  "description": "Pixel Camera 11.3 (v1.1.8): Fix startup VerifyError in qyx.<init> when modular Camera Looks toggle is gated; includes Save selfie videos as previewed (EGL relay + HAL fast-path), native EN/RU localization, and 15 selectable Morphe toggles.",
+  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.1.8/morphe-patches-pixelcamera-1.1.8.mpp",
   "signature_download_url": "",
-  "version": "1.1.7"
+  "version": "1.1.8"
 }
