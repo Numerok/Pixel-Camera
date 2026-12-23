@@ -318,6 +318,6 @@ val removeRawPreviewPatch = featureTogglePatch(
 @Suppress("unused")
 val manual3aLocksPatch = featureTogglePatch(
     name = "Add AE / AF / WB lock controls",
-    description = "Adds individual AE, AF, and WB lock pills docked to the Quick Access rail (configurable Left/Right/Off in Settings) plus viewfinder tap+hold to toggle all 3 locks at once.",
+    description = "Adds a combined AE / AF / WB Lock card to Quick Access Controls customization (with separate pill renderer), immediate 3A lock dispatch, and sync with the native tap+hold yellow lock circle.",
     featureKey = "manual_3a_locks",
 )

@@ -3,6 +3,7 @@ package com.google.android.patch.cameralooks;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Resources;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.camera2.CaptureRequest;
@@ -19,16 +20,23 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 
 /**
- * Independent AE / AF / WB lock controls for Pixel Camera 11.3.
+ * Independent AE / AF / WB lock controls for Pixel Camera 11.3 (v1.2.6).
  *
- * - Renders 3 compact rounded pill buttons (AE, AF, WB) docked to the
- *   QuickAccessControls left or right side rail (configurable via
- *   pref_3a_lock_side_key: "left", "right", "off"; default "left").
- * - Viewfinder tap+hold toggles all 3 locks simultaneously with haptic feedback.
- * - Hooks CaptureRequest.Builder before build() in both Photo and Video modes.
- * - Auto-unlocks AF when camera/lens changes to prevent frozen focus across lenses.
+ * - Slot-driven placement via native Quick Access Controls customization:
+ *   reuses unused Locx.g (HDR_STRENGTH, ID=6) as a transparent placeholder
+ *   card ("AE / AF / WB Lock") inside Lpux / Lqul / Lqxj, and renders 3
+ *   compact rounded pills (AE, AF, WB) strictly inside that reserved slot.
+ *   Hidden automatically when unassigned, paused, or any slider is expanded.
+ * - Immediate 3A dispatch via live Lvec capture session (Lvgg.r(new Lvex(...)))
+ *   plus tk.smali CaptureRequest.Builder guard for rebuild consistency.
+ * - Preserves native viewfinder tap+hold yellow lock circle and syncs state
+ *   with FocusIndicatorView.y(boolean) (tapping AE/AF syncs the native lock
+ *   state; tapping WB dispatches CONTROL_AWB_LOCK independently).
+ * - Auto-unlocks AF when camera/lens changes to prevent frozen focus.
  *
  * Zero inner classes. Pure ASCII.
  */
@@ -36,7 +44,11 @@ public final class Tomte3aLockHelper
         implements View.OnClickListener, View.OnLayoutChangeListener, Runnable {
     private static final String LOG_TAG = "Tomte3A";
     private static final String PATCH_KEY = "manual_3a_locks";
-    private static final String PREF_SIDE = "pref_3a_lock_side_key";
+
+    public static final int PLACEHOLDER_LOCX_ID = 6; // Locx.g (HDR_STRENGTH)
+    public static final int STOCK_LOCK_ICON_RES = 0x7f080394; // drawable/ic_afae_lock_24px
+    private static final int STOCK_FALLBACK_TITLE_RES = 0x7f1304b1; // Exposure
+    private static final String TITLE_RES_NAME = "tomte_qa_3a_lock_title";
 
     private static final String SLOT_LEFT_1 = "pref_quick_access_slot_left_1_id";
     private static final String SLOT_LEFT_2 = "pref_quick_access_slot_left_2_id";
@@ -50,9 +62,9 @@ public final class Tomte3aLockHelper
     private static final int ID_AF = 0x7F0A0792;
     private static final int ID_WB = 0x7F0A0793;
 
-    private static final int COLOR_UNLOCKED_BG = 0x73000000;
+    private static final int COLOR_UNLOCKED_BG = 0x80000000;
     private static final int COLOR_UNLOCKED_STROKE = 0x66FFFFFF;
-    private static final int COLOR_UNLOCKED_TEXT = 0xD9FFFFFF;
+    private static final int COLOR_UNLOCKED_TEXT = 0xE6FFFFFF;
 
     private static final int COLOR_LOCKED_BG = 0xFFFBBF24;
     private static final int COLOR_LOCKED_STROKE = 0xFFFCD34D;
@@ -71,10 +83,22 @@ public final class Tomte3aLockHelper
     private static volatile boolean sPendingAfUnlock;
     private static volatile boolean sPendingWbUnlock;
 
+    private static volatile boolean sSliderExpanded;
+    private static volatile boolean sSyncingNativeIndicator;
+
     private static volatile float sLastFocusDistance = -1.0f;
     private static volatile float sLockedFocusDistance = -1.0f;
     private static volatile float sLastFocalLength = -1.0f;
     private static volatile String sLastCameraId;
+
+    private static volatile int sCachedTitleResId;
+
+    private static volatile WeakReference<Object> sLiveSessionRef;
+    private static volatile Method sLiveSessionSetMethod;
+    private static volatile Constructor<?> sParamCtor;
+
+    private static volatile WeakReference<Object> sFocusIndicatorRef;
+    private static volatile Method sFocusSetLockedMethod;
 
     private static volatile WeakReference<Activity> sActivityRef;
     private static volatile WeakReference<LinearLayout> sContainerRef;
@@ -86,37 +110,66 @@ public final class Tomte3aLockHelper
     private Tomte3aLockHelper() {
     }
 
-    // ---- Feature & pref helpers ----
+    // ---- Feature & resource helpers ----
 
-    public static String getSideMode() {
+    public static boolean isPatchEnabled() {
         try {
-            Object val = TomteInitHelper.getPrefEntry(PREF_SIDE);
-            if (val instanceof CharSequence) {
-                String s = val.toString().trim();
-                if ("right".equalsIgnoreCase(s)) {
-                    return "right";
-                }
-                if ("off".equalsIgnoreCase(s)) {
-                    return "off";
-                }
-                if ("left".equalsIgnoreCase(s)) {
-                    return "left";
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return "left";
-    }
-
-    public static boolean isFeatureEnabled() {
-        try {
-            if (!TomteInitHelper.isPatchEnabled(PATCH_KEY)) {
-                return false;
-            }
-            return !"off".equals(getSideMode());
+            return TomteInitHelper.isPatchEnabled(PATCH_KEY);
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    public static int getLockIconResId() {
+        return STOCK_LOCK_ICON_RES;
+    }
+
+    public static int resolveTitleResId() {
+        int cached = sCachedTitleResId;
+        if (cached != 0) {
+            return cached;
+        }
+        try {
+            Context ctx = TomteInitHelper.getApplicationContext();
+            if (ctx == null) {
+                WeakReference<Activity> actRef = sActivityRef;
+                ctx = actRef != null ? actRef.get() : null;
+            }
+            if (ctx != null) {
+                Resources res = ctx.getResources();
+                int id = res.getIdentifier(TITLE_RES_NAME, "string", ctx.getPackageName());
+                if (id != 0) {
+                    sCachedTitleResId = id;
+                    return id;
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "resolveTitleResId failed", t);
+        }
+        return STOCK_FALLBACK_TITLE_RES;
+    }
+
+    public static int findAssignedSlot(Context ctx) {
+        if (ctx == null) {
+            return -1;
+        }
+        try {
+            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(ctx);
+            if (sp.getInt(SLOT_LEFT_1, -1) == PLACEHOLDER_LOCX_ID) {
+                return 0;
+            }
+            if (sp.getInt(SLOT_LEFT_2, -1) == PLACEHOLDER_LOCX_ID) {
+                return 1;
+            }
+            if (sp.getInt(SLOT_RIGHT_1, -1) == PLACEHOLDER_LOCX_ID) {
+                return 2;
+            }
+            if (sp.getInt(SLOT_RIGHT_2, -1) == PLACEHOLDER_LOCX_ID) {
+                return 3;
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
     }
 
     public static boolean isAeLocked() {
@@ -129,6 +182,155 @@ public final class Tomte3aLockHelper
 
     public static boolean isWbLocked() {
         return sWbLocked;
+    }
+
+    public static boolean isSliderExpanded() {
+        return sSliderExpanded;
+    }
+
+    // ---- Live Lvec capture session registration & immediate dispatch ----
+
+    public static void registerLiveSession(Object session) {
+        if (session == null) {
+            return;
+        }
+        try {
+            sLiveSessionRef = new WeakReference<Object>(session);
+            if (sLiveSessionSetMethod == null || sParamCtor == null) {
+                Class<?> vexClass = Class.forName("vex");
+                Constructor<?> ctor = vexClass.getConstructor(CaptureRequest.Key.class, Object.class);
+                Method rMethod = session.getClass().getMethod("r", vexClass);
+                sParamCtor = ctor;
+                sLiveSessionSetMethod = rMethod;
+            }
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "registerLiveSession failed", t);
+        }
+    }
+
+    private static void dispatchLiveKey(CaptureRequest.Key<?> key, Object value) {
+        if (key == null || value == null) {
+            return;
+        }
+        WeakReference<Object> ref = sLiveSessionRef;
+        Object session = ref != null ? ref.get() : null;
+        Method rMethod = sLiveSessionSetMethod;
+        Constructor<?> ctor = sParamCtor;
+        if (session == null || rMethod == null || ctor == null) {
+            return;
+        }
+        try {
+            Object param = ctor.newInstance(key, value);
+            rMethod.invoke(session, param);
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "dispatchLiveKey failed for " + key, t);
+        }
+    }
+
+    private static int getCafMode() {
+        try {
+            return TomteInitHelper.isVideoMode() ? 3 : 4;
+        } catch (Throwable ignored) {
+            return 4;
+        }
+    }
+
+    private static void pushAeState(boolean locked) {
+        dispatchLiveKey(CaptureRequest.CONTROL_AE_LOCK, Boolean.valueOf(locked));
+    }
+
+    private static void pushWbState(boolean locked) {
+        dispatchLiveKey(CaptureRequest.CONTROL_AWB_LOCK, Boolean.valueOf(locked));
+    }
+
+    private static void pushAfState(boolean locked, float focusDist) {
+        if (locked) {
+            if (focusDist >= 0.0f) {
+                dispatchLiveKey(CaptureRequest.CONTROL_AF_MODE, Integer.valueOf(0));
+                dispatchLiveKey(CaptureRequest.LENS_FOCUS_DISTANCE, Float.valueOf(focusDist));
+            }
+        } else {
+            dispatchLiveKey(CaptureRequest.CONTROL_AF_MODE, Integer.valueOf(getCafMode()));
+        }
+    }
+
+    // ---- Native FocusIndicatorView registration & bidirectional sync ----
+
+    public static void registerFocusIndicator(Object view) {
+        if (view == null) {
+            return;
+        }
+        try {
+            sFocusIndicatorRef = new WeakReference<Object>(view);
+            if (sFocusSetLockedMethod == null) {
+                sFocusSetLockedMethod = view.getClass().getMethod("y", boolean.class);
+            }
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "registerFocusIndicator failed", t);
+        }
+    }
+
+    private static void syncNativeIndicator(boolean locked) {
+        WeakReference<Object> ref = sFocusIndicatorRef;
+        Object view = ref != null ? ref.get() : null;
+        Method method = sFocusSetLockedMethod;
+        if (view == null || method == null) {
+            return;
+        }
+        sSyncingNativeIndicator = true;
+        try {
+            method.invoke(view, Boolean.valueOf(locked));
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "syncNativeIndicator failed", t);
+        } finally {
+            sSyncingNativeIndicator = false;
+        }
+    }
+
+    public static void onNativeTapHoldLock() {
+        onNativeFocusLockChanged(true);
+    }
+
+    public static void onNativeFocusLockChanged(boolean locked) {
+        if (sSyncingNativeIndicator) {
+            return;
+        }
+        try {
+            if (!isPatchEnabled()) {
+                return;
+            }
+            if (locked) {
+                sAeLocked = true;
+                sPendingAeUnlock = false;
+                float d = sLastFocusDistance;
+                if (d >= 0.0f) {
+                    sLockedFocusDistance = d;
+                    sAfLocked = true;
+                    sPendingAfUnlock = false;
+                }
+                sWbLocked = true;
+                sPendingWbUnlock = false;
+                pushWbState(true);
+            } else {
+                sAeLocked = false;
+                sAfLocked = false;
+                sLockedFocusDistance = -1.0f;
+                sPendingAeUnlock = false;
+                sPendingAfUnlock = false;
+            }
+            scheduleUiRefresh();
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "onNativeFocusLockChanged failed", t);
+        }
+    }
+
+    // ---- QuickAccessControls slider-expanded callback (Lqva.a) ----
+
+    public static void onQuickAccessSliderExpanded(boolean expanded) {
+        if (sSliderExpanded != expanded) {
+            sSliderExpanded = expanded;
+            scheduleUiRefresh();
+        }
     }
 
     // ---- Camera2 Frame Result hook (smali/qsz.smali) ----
@@ -159,6 +361,8 @@ public final class Tomte3aLockHelper
                 sAfLocked = false;
                 sLockedFocusDistance = -1.0f;
                 sPendingAfUnlock = true;
+                pushAfState(false, -1.0f);
+                syncNativeIndicator(sAeLocked);
                 scheduleUiRefresh();
             }
         } catch (Throwable t) {
@@ -173,7 +377,7 @@ public final class Tomte3aLockHelper
             return;
         }
         try {
-            if (!isFeatureEnabled()) {
+            if (!isPatchEnabled()) {
                 if (sAeLocked || sAfLocked || sWbLocked
                         || sPendingAeUnlock || sPendingAfUnlock || sPendingWbUnlock) {
                     boolean unlockAe = sAeLocked || sPendingAeUnlock;
@@ -193,8 +397,7 @@ public final class Tomte3aLockHelper
                         builder.set(CaptureRequest.CONTROL_AWB_LOCK, Boolean.FALSE);
                     }
                     if (unlockAf) {
-                        int cafMode = TomteInitHelper.isVideoMode() ? 3 : 4;
-                        builder.set(CaptureRequest.CONTROL_AF_MODE, Integer.valueOf(cafMode));
+                        builder.set(CaptureRequest.CONTROL_AF_MODE, Integer.valueOf(getCafMode()));
                     }
                 }
                 return;
@@ -224,8 +427,7 @@ public final class Tomte3aLockHelper
                 }
                 sPendingAfUnlock = false;
             } else if (sPendingAfUnlock) {
-                int cafMode = TomteInitHelper.isVideoMode() ? 3 : 4;
-                builder.set(CaptureRequest.CONTROL_AF_MODE, Integer.valueOf(cafMode));
+                builder.set(CaptureRequest.CONTROL_AF_MODE, Integer.valueOf(getCafMode()));
                 sPendingAfUnlock = false;
             }
         } catch (Throwable t) {
@@ -233,85 +435,54 @@ public final class Tomte3aLockHelper
         }
     }
 
-    // ---- Viewfinder long-press hook (smali/tlb.smali) ----
+    // ---- Internal state setters (immediate Lvec dispatch) ----
 
-    public static boolean onViewfinderLongPress() {
-        try {
-            if (!isFeatureEnabled()) {
-                return false;
-            }
-            boolean anyLocked = sAeLocked || sAfLocked || sWbLocked;
-            if (anyLocked) {
-                setAeLockedInternal(false);
-                setAfLockedInternal(false);
-                setWbLockedInternal(false);
-            } else {
-                setAeLockedInternal(true);
-                setAfLockedInternal(true);
-                setWbLockedInternal(true);
-            }
-            performHaptic(HapticFeedbackConstants.LONG_PRESS);
-            scheduleUiRefresh();
-            Log.i(LOG_TAG, anyLocked ? "Long-press unlocked all 3A" : "Long-press locked all 3A");
-            return true;
-        } catch (Throwable t) {
-            Log.w(LOG_TAG, "onViewfinderLongPress failed", t);
-            return false;
-        }
-    }
-
-    private static void setAeLockedInternal(boolean lock) {
+    private static void toggleAe() {
+        boolean lock = !sAeLocked;
         if (lock) {
             sAeLocked = true;
             sPendingAeUnlock = false;
         } else {
-            if (sAeLocked) {
-                sPendingAeUnlock = true;
-            }
             sAeLocked = false;
+            sPendingAeUnlock = true;
         }
+        pushAeState(lock);
+        syncNativeIndicator(sAeLocked || sAfLocked);
     }
 
-    private static void setAfLockedInternal(boolean lock) {
+    private static void toggleAf() {
+        boolean lock = !sAfLocked;
         if (lock) {
             float d = sLastFocusDistance;
             if (d >= 0.0f) {
                 sLockedFocusDistance = d;
                 sAfLocked = true;
                 sPendingAfUnlock = false;
+                pushAfState(true, d);
+                syncNativeIndicator(true);
             } else {
                 Log.i(LOG_TAG, "AF lock requested before first focus distance result");
             }
         } else {
-            if (sAfLocked) {
-                sPendingAfUnlock = true;
-            }
             sAfLocked = false;
             sLockedFocusDistance = -1.0f;
+            sPendingAfUnlock = true;
+            pushAfState(false, -1.0f);
+            syncNativeIndicator(sAeLocked);
         }
     }
 
-    private static void setWbLockedInternal(boolean lock) {
+    private static void toggleWb() {
+        boolean lock = !sWbLocked;
         if (lock) {
             sWbLocked = true;
             sPendingWbUnlock = false;
         } else {
-            if (sWbLocked) {
-                sPendingWbUnlock = true;
-            }
             sWbLocked = false;
+            sPendingWbUnlock = true;
         }
-    }
-
-    private static void performHaptic(int feedbackConstant) {
-        try {
-            WeakReference<LinearLayout> ref = sContainerRef;
-            View v = ref != null ? ref.get() : null;
-            if (v != null) {
-                v.performHapticFeedback(feedbackConstant);
-            }
-        } catch (Throwable ignored) {
-        }
+        // WB is independent: do NOT touch FocusIndicatorView / yellow lock circle.
+        pushWbState(lock);
     }
 
     // ---- Activity lifecycle hooks (CameraActivity.smali) ----
@@ -339,7 +510,7 @@ public final class Tomte3aLockHelper
         }
     }
 
-    // ---- UI attachment, styling & QuickAccessControls rail docking ----
+    // ---- UI attachment, styling & reserved-slot positioning ----
 
     private static void scheduleUiRefresh() {
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -364,13 +535,16 @@ public final class Tomte3aLockHelper
             }
 
             LinearLayout container = findOrCreateContainer(activity, content);
-            if (!isFeatureEnabled()) {
-                container.setVisibility(View.GONE);
+            int slotIdx = findAssignedSlot(activity);
+            if (!isPatchEnabled() || slotIdx < 0 || sSliderExpanded) {
+                if (container.getVisibility() != View.GONE) {
+                    container.setVisibility(View.GONE);
+                }
                 return;
             }
 
             attachQacLayoutListener(content);
-            updateContainerPosition(activity, content, container);
+            updateContainerPosition(activity, content, container, slotIdx);
             updatePillStyles(activity);
             if (container.getVisibility() != View.VISIBLE) {
                 container.setVisibility(View.VISIBLE);
@@ -389,11 +563,11 @@ public final class Tomte3aLockHelper
         try {
             int id = view.getId();
             if (id == ID_AE) {
-                setAeLockedInternal(!sAeLocked);
+                toggleAe();
             } else if (id == ID_AF) {
-                setAfLockedInternal(!sAfLocked);
+                toggleAf();
             } else if (id == ID_WB) {
-                setWbLockedInternal(!sWbLocked);
+                toggleWb();
             } else {
                 return;
             }
@@ -434,7 +608,7 @@ public final class Tomte3aLockHelper
         container.setClickable(false);
         container.setFocusable(false);
 
-        int gapPx = dp(activity, 8);
+        int gapPx = dp(activity, 2);
         TextView ae = createPill(activity, ID_AE, "AE", 0);
         TextView af = createPill(activity, ID_AF, "AF", gapPx);
         TextView wb = createPill(activity, ID_WB, "WB", gapPx);
@@ -461,7 +635,7 @@ public final class Tomte3aLockHelper
         tv.setId(id);
         tv.setText(label);
         tv.setGravity(Gravity.CENTER);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setIncludeFontPadding(false);
         tv.setClickable(true);
@@ -469,7 +643,7 @@ public final class Tomte3aLockHelper
         tv.setOnClickListener(INSTANCE);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                dp(activity, 40), dp(activity, 32));
+                dp(activity, 36), dp(activity, 19));
         lp.topMargin = topMarginPx;
         tv.setLayoutParams(lp);
         return tv;
@@ -488,7 +662,7 @@ public final class Tomte3aLockHelper
         }
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp(activity, 10));
+        bg.setCornerRadius(dp(activity, 7));
         if (locked) {
             bg.setColor(COLOR_LOCKED_BG);
             bg.setStroke(dp(activity, 1), COLOR_LOCKED_STROKE);
@@ -498,7 +672,7 @@ public final class Tomte3aLockHelper
             bg.setColor(COLOR_UNLOCKED_BG);
             bg.setStroke(dp(activity, 1), COLOR_UNLOCKED_STROKE);
             tv.setTextColor(COLOR_UNLOCKED_TEXT);
-            tv.setAlpha(0.88f);
+            tv.setAlpha(0.92f);
         }
         tv.setBackground(bg);
     }
@@ -537,17 +711,31 @@ public final class Tomte3aLockHelper
         return null;
     }
 
-    private static void updateContainerPosition(Activity activity, ViewGroup content, LinearLayout container) {
-        String side = getSideMode();
-        boolean isRight = "right".equals(side);
+    private static int getVisualRowIndex(Context ctx, int slotIdx) {
+        if (slotIdx == 0 || slotIdx == 2) {
+            return 0;
+        }
+        try {
+            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(ctx);
+            int firstId = sp.getInt(slotIdx == 1 ? SLOT_LEFT_1 : SLOT_RIGHT_1, -1);
+            return firstId >= 0 ? 1 : 0;
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
 
-        int activeSlots = countActiveSlotsForSide(activity, isRight);
+    private static void updateContainerPosition(
+            Activity activity, ViewGroup content, LinearLayout container, int slotIdx) {
+        boolean isRight = (slotIdx == 2 || slotIdx == 3);
+        int visualRow = getVisualRowIndex(activity, slotIdx);
+
         int contentH = content.getHeight();
         if (contentH <= 0) {
             contentH = activity.getResources().getDisplayMetrics().heightPixels;
         }
 
-        int qacTopPx = dp(activity, 140);
+        int qacTopPx = contentH / 2 - dp(activity, 56);
+        int qacH = dp(activity, 120);
         WeakReference<View> qacRef = sQacViewRef;
         View qac = qacRef != null ? qacRef.get() : null;
         if (qac != null && qac.isAttachedToWindow() && qac.getHeight() > 0) {
@@ -555,31 +743,29 @@ public final class Tomte3aLockHelper
             int[] contentLoc = new int[2];
             qac.getLocationInWindow(qacLoc);
             content.getLocationInWindow(contentLoc);
-            int relTop = qacLoc[1] - contentLoc[1];
-            if (relTop > dp(activity, 80) && relTop < contentH / 2) {
-                qacTopPx = relTop;
-            }
+            qacTopPx = qacLoc[1] - contentLoc[1];
+            qacH = qac.getHeight();
         }
 
-        int offsetBelowSlots;
-        if (activeSlots >= 2) {
-            offsetBelowSlots = dp(activity, 152);
-        } else if (activeSlots == 1) {
-            offsetBelowSlots = dp(activity, 92);
+        // Stack total height: 3 * 19dp + 2 * 2dp = 61dp, centered on the reserved slot.
+        int stackH = dp(activity, 61);
+        int slotPitch = dp(activity, 58);
+        int slotCenterY;
+        if (qacH > dp(activity, 90)) {
+            slotCenterY = qacTopPx + dp(activity, 34) + (visualRow * slotPitch);
         } else {
-            offsetBelowSlots = dp(activity, 32);
+            slotCenterY = qacTopPx + (qacH / 2);
         }
-
-        int minTop = dp(activity, 132);
-        int maxTop = Math.max(minTop, contentH - dp(activity, 310));
-        int topMargin = qacTopPx + offsetBelowSlots;
+        int topMargin = slotCenterY - (stackH / 2);
+        int minTop = dp(activity, 88);
+        int maxTop = Math.max(minTop, contentH - dp(activity, 200));
         if (topMargin < minTop) {
             topMargin = minTop;
         } else if (topMargin > maxTop) {
             topMargin = maxTop;
         }
 
-        int edgeMargin = dp(activity, 12);
+        int edgeMargin = dp(activity, 14);
         int gravity = (isRight ? Gravity.END : Gravity.START) | Gravity.TOP;
 
         ViewGroup.LayoutParams rawLp = container.getLayoutParams();
@@ -604,24 +790,6 @@ public final class Tomte3aLockHelper
             lp.setMarginStart(edgeMargin);
             lp.setMarginEnd(edgeMargin);
             container.setLayoutParams(lp);
-        }
-    }
-
-    private static int countActiveSlotsForSide(Context ctx, boolean isRight) {
-        try {
-            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(ctx);
-            int s1 = sp.getInt(isRight ? SLOT_RIGHT_1 : SLOT_LEFT_1, -1);
-            int s2 = sp.getInt(isRight ? SLOT_RIGHT_2 : SLOT_LEFT_2, -1);
-            int count = 0;
-            if (s1 >= 0) {
-                count++;
-            }
-            if (s2 >= 0) {
-                count++;
-            }
-            return count;
-        } catch (Throwable ignored) {
-            return 0;
         }
     }
 

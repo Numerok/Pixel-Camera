@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-22T21:58:00",
-  "description": "Pixel Camera 11.3 (v1.2.5): Add individual AE / AF / WB lock pills docked to the Quick Access rail (Left/Right/Off in Settings, EN/RU) plus viewfinder tap+hold to toggle all 3 locks at once.",
-  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.2.5/morphe-patches-pixelcamera-1.2.5.mpp",
+  "created_at": "2026-12-23T12:52:00",
+  "description": "Pixel Camera 11.3 (v1.2.6): Integrate AE / AF / WB Lock into native Quick Access Controls customization (with separate pill renderer), immediate Lvec 3A lock dispatch, and full sync with the native tap+hold yellow lock circle.",
+  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.2.6/morphe-patches-pixelcamera-1.2.6.mpp",
   "signature_download_url": "",
-  "version": "1.2.5"
+  "version": "1.2.6"
 }

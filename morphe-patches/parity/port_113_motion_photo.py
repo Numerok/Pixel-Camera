@@ -1,4 +1,4 @@
-"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.5) bytecode hooks + shutter sound + RAW preview strip + 3A locks.
+"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.6) bytecode hooks + shutter sound + RAW preview strip + 3A locks.
 
 All 6 features are independently gated via TomteInitHelper.isPatchEnabled(key):
   - motion_photo_audio
@@ -31,6 +31,10 @@ MOTION_PHOTO_CLASSES2_RELOCATE = (
     "oha.smali",
     "omz.smali",
     "omp.smali",
+    "pux.smali",
+    "qul.smali",
+    "qva.smali",
+    "qve.smali",
 )
 
 
@@ -614,10 +618,228 @@ def patch_raw_preview_strip(decoded):
 
 
 def patch_3a_locks(decoded):
-    """Hook CaptureRequest.Builder, frame results, viewfinder long-press, and CameraActivity lifecycle for AE/AF/WB locks."""
+    """Apply v1.2.6 AE/AF/WB lock hooks: Quick Access placeholder (Locx.g), live Lvec dispatch, native yellow circle sync."""
     decoded = Path(decoded)
 
-    # 1. tk.smali: apply AE/AF/WB locks right before CaptureRequest.Builder.build() (Photo & Video).
+    # 1. smali_classes2/pux.smali: register Locx.g ("AE / AF / WB Lock", ic_afae_lock_24px) in Lpux.a & supported list.
+    pux = decoded / "smali_classes2/pux.smali"
+    pux_src = pux.read_text(encoding="utf-8")
+    if "tomteEnsureInMap" not in pux_src:
+        pux_helpers = (
+            "\n\n.method private static tomteEnsureInMap()V\n"
+            "    .locals 5\n\n"
+            f"    invoke-static {{}}, {LOCK_3A_HELPER}->isPatchEnabled()Z\n\n"
+            "    move-result v0\n\n"
+            "    if-nez v0, :cond_check\n\n"
+            "    return-void\n\n"
+            "    :cond_check\n"
+            "    sget-object v0, Lpux;->a:Ljava/util/Map;\n\n"
+            "    sget-object v1, Locx;->g:Locx;\n\n"
+            "    invoke-interface {v0, v1}, Ljava/util/Map;->containsKey(Ljava/lang/Object;)Z\n\n"
+            "    move-result v2\n\n"
+            "    if-eqz v2, :cond_add\n\n"
+            "    return-void\n\n"
+            "    :cond_add\n"
+            "    new-instance v2, Ljava/util/LinkedHashMap;\n\n"
+            "    invoke-direct {v2, v0}, Ljava/util/LinkedHashMap;-><init>(Ljava/util/Map;)V\n\n"
+            f"    invoke-static {{}}, {LOCK_3A_HELPER}->resolveTitleResId()I\n\n"
+            "    move-result v0\n\n"
+            f"    invoke-static {{}}, {LOCK_3A_HELPER}->getLockIconResId()I\n\n"
+            "    move-result v3\n\n"
+            "    new-instance v4, Lpva;\n\n"
+            "    invoke-direct {v4, v1, v0, v3}, Lpva;-><init>(Locx;II)V\n\n"
+            "    invoke-interface {v2, v1, v4}, Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;\n\n"
+            "    sput-object v2, Lpux;->a:Ljava/util/Map;\n\n"
+            "    return-void\n"
+            ".end method\n\n"
+            ".method private static tomteAddToSupported(Ljava/util/List;)V\n"
+            "    .locals 2\n\n"
+            f"    invoke-static {{}}, {LOCK_3A_HELPER}->isPatchEnabled()Z\n\n"
+            "    move-result v0\n\n"
+            "    if-nez v0, :cond_do\n\n"
+            "    return-void\n\n"
+            "    :cond_do\n"
+            "    sget-object v0, Lpux;->a:Ljava/util/Map;\n\n"
+            "    sget-object v1, Locx;->g:Locx;\n\n"
+            "    invoke-interface {v0, v1}, Ljava/util/Map;->get(Ljava/lang/Object;)Ljava/lang/Object;\n\n"
+            "    move-result-object v0\n\n"
+            "    check-cast v0, Lpva;\n\n"
+            "    if-eqz v0, :cond_ret\n\n"
+            "    invoke-interface {p0, v0}, Ljava/util/List;->contains(Ljava/lang/Object;)Z\n\n"
+            "    move-result v1\n\n"
+            "    if-nez v1, :cond_ret\n\n"
+            "    invoke-interface {p0, v0}, Ljava/util/List;->add(Ljava/lang/Object;)Z\n\n"
+            "    :cond_ret\n"
+            "    return-void\n"
+            ".end method\n"
+        )
+        pux.write_text(pux_src.rstrip() + pux_helpers, encoding="utf-8")
+        replace_once(
+            pux,
+            "    invoke-direct {p0}, Ljava/lang/Object;-><init>()V\n\n"
+            "    iput-object p1, p0, Lpux;->e:Lrgt;",
+            "    invoke-direct {p0}, Ljava/lang/Object;-><init>()V\n\n"
+            "    invoke-static {}, Lpux;->tomteEnsureInMap()V\n\n"
+            "    iput-object p1, p0, Lpux;->e:Lrgt;",
+            ".method public constructor <init>(Lrgt;Lrgt;Lksv;Z)V",
+        )
+        replace_once(
+            pux,
+            "    :cond_7\n"
+            "    new-instance p3, Ljava/util/ArrayList;",
+            "    :cond_7\n"
+            "    invoke-static {v0}, Lpux;->tomteAddToSupported(Ljava/util/List;)V\n\n"
+            "    new-instance p3, Ljava/util/ArrayList;",
+            ".method public constructor <init>(Lrgt;Lrgt;Lksv;Z)V",
+        )
+
+    # 2. smali_classes2/qul.smali: emit placeholder Lqum for Locx.g in both Photo & Video (bypassing Locq.F).
+    qul = decoded / "smali_classes2/qul.smali"
+    qul_src = qul.read_text(encoding="utf-8")
+    if "tomteCreate3aPlaceholder" not in qul_src:
+        qul_helper = (
+            "\n\n.method private static tomteCreate3aPlaceholder()Lqum;\n"
+            "    .locals 12\n\n"
+            "    new-instance v0, Lqum;\n\n"
+            "    sget-object v1, Locx;->g:Locx;\n\n"
+            "    new-instance v2, Ltbi;\n\n"
+            "    invoke-direct {v2}, Ltbi;-><init>()V\n\n"
+            "    new-instance v3, Lxof;\n\n"
+            "    invoke-direct {v3}, Lxof;-><init>()V\n\n"
+            "    const/4 v4, 0x1\n\n"
+            "    const/4 v5, 0x0\n\n"
+            "    invoke-static {v5}, Ljava/lang/Float;->valueOf(F)Ljava/lang/Float;\n\n"
+            "    move-result-object v5\n\n"
+            "    invoke-static {v5}, Laeji;->a(Ljava/lang/Object;)Laejh;\n\n"
+            "    move-result-object v5\n\n"
+            "    sget-object v6, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;\n\n"
+            "    invoke-static {v6}, Laeji;->a(Ljava/lang/Object;)Laejh;\n\n"
+            "    move-result-object v6\n\n"
+            "    sget-object v7, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;\n\n"
+            "    invoke-static {v7}, Laeji;->a(Ljava/lang/Object;)Laejh;\n\n"
+            "    move-result-object v7\n\n"
+            "    const/4 v8, 0x0\n\n"
+            "    const/4 v9, 0x0\n\n"
+            "    const/4 v10, 0x0\n\n"
+            "    const/4 v11, 0x0\n\n"
+            "    invoke-direct/range {v0 .. v11}, Lqum;-><init>(Locx;Ltbi;Lxof;ILaejf;Laejf;Laejf;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ladwy;)V\n\n"
+            "    return-object v0\n"
+            ".end method\n"
+        )
+        qul.write_text(qul_src.rstrip() + qul_helper, encoding="utf-8")
+        replace_once(
+            qul,
+            "    check-cast v4, Locx;\n\n"
+            "    invoke-direct {v0}, Lqul;->n()Ljava/util/Map;",
+            "    check-cast v4, Locx;\n\n"
+            "    sget-object v5, Locx;->g:Locx;\n\n"
+            "    if-ne v4, v5, :tomte_not_3a_slot\n\n"
+            f"    invoke-static {{}}, {LOCK_3A_HELPER}->isPatchEnabled()Z\n\n"
+            "    move-result v5\n\n"
+            "    if-eqz v5, :cond_0\n\n"
+            "    invoke-static {}, Lqul;->tomteCreate3aPlaceholder()Lqum;\n\n"
+            "    move-result-object v6\n\n"
+            "    goto :cond_b\n\n"
+            "    :tomte_not_3a_slot\n"
+            "    invoke-direct {v0}, Lqul;->n()Ljava/util/Map;",
+            ".method private final m(Ljava/util/List;Z)Lyuu;",
+        )
+
+    # 3. smali/qxj.smali: keep reserved layout box for Locx.g while skipping background fill & slider draw.
+    qxj = decoded / "smali/qxj.smali"
+    qxj_src = qxj.read_text(encoding="utf-8")
+    if "tomteIs3aPlaceholder" not in qxj_src:
+        qxj_helper = (
+            "\n\n.method private static tomteIs3aPlaceholder(Lqum;)Z\n"
+            "    .locals 2\n\n"
+            "    if-eqz p0, :cond_no\n\n"
+            "    iget-object v0, p0, Lqum;->a:Locx;\n\n"
+            "    sget-object v1, Locx;->g:Locx;\n\n"
+            "    if-ne v0, v1, :cond_no\n\n"
+            f"    invoke-static {{}}, {LOCK_3A_HELPER}->isPatchEnabled()Z\n\n"
+            "    move-result v0\n\n"
+            "    return v0\n\n"
+            "    :cond_no\n"
+            "    const/4 v0, 0x0\n\n"
+            "    return v0\n"
+            ".end method\n"
+        )
+        qxj.write_text(qxj_src.rstrip() + qxj_helper, encoding="utf-8")
+        replace_once(
+            qxj,
+            "    invoke-static {v3, v6, v7}, Lwo;->an(Lcla;J)Lcla;",
+            "    invoke-static/range {p2 .. p2}, Lqxj;->tomteIs3aPlaceholder(Lqum;)Z\n\n"
+            "    move-result v4\n\n"
+            "    if-eqz v4, :tomte_qxj_bg_stock\n\n"
+            "    const-wide/16 v6, 0x0\n\n"
+            "    :tomte_qxj_bg_stock\n"
+            "    invoke-static {v3, v6, v7}, Lwo;->an(Lcla;J)Lcla;",
+            ".method public static final i(Lsqb;Lsqb;Lqum;ZLcaw;ZZZLadxj;FFFLbza;II)V",
+        )
+        replace_once(
+            qxj,
+            "    invoke-static/range {v14 .. v27}, Lufz;->cQ(Ltbi;Lxof;FFFLcaw;Lcaw;Lcaw;ZZLbza;III)V",
+            "    invoke-static/range {p2 .. p2}, Lqxj;->tomteIs3aPlaceholder(Lqum;)Z\n\n"
+            "    move-result v0\n\n"
+            "    if-nez v0, :tomte_qxj_skip_cq\n\n"
+            "    invoke-static/range {v14 .. v27}, Lufz;->cQ(Ltbi;Lxof;FFFLcaw;Lcaw;Lcaw;ZZLbza;III)V\n\n"
+            "    :tomte_qxj_skip_cq",
+            ".method public static final i(Lsqb;Lsqb;Lqum;ZLcaw;ZZZLadxj;FFFLbza;II)V",
+        )
+
+    # 4. smali_classes2/qva.smali: hide our pills whenever any Quick Access slider is expanded.
+    qva = decoded / "smali_classes2/qva.smali"
+    expanded_call = f"{LOCK_3A_HELPER}->onQuickAccessSliderExpanded(Z)V"
+    if expanded_call not in qva.read_text(encoding="utf-8"):
+        replace_once(
+            qva,
+            "    iget-object v2, v2, Lqup;->e:Locx;\n\n"
+            "    if-nez v2, :cond_5",
+            "    iget-object v2, v2, Lqup;->e:Locx;\n\n"
+            "    if-eqz v2, :tomte_qva_collapsed\n\n"
+            "    const/4 v3, 0x1\n\n"
+            "    goto :tomte_qva_notify\n\n"
+            "    :tomte_qva_collapsed\n"
+            "    const/4 v3, 0x0\n\n"
+            "    :tomte_qva_notify\n"
+            f"    invoke-static {{v3}}, {expanded_call}\n\n"
+            "    if-nez v2, :cond_5",
+            ".method public final a(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+        )
+
+    # 5. smali_classes2/qve.smali: make Locx.g placeholder non-interactive so touches reach our pills.
+    qve = decoded / "smali_classes2/qve.smali"
+    qve_src = qve.read_text(encoding="utf-8")
+    if "Locx;->g:Locx;" not in qve_src:
+        replace_once(
+            qve,
+            "    iget-boolean v0, p0, Lqve;->a:Z",
+            "    iget-object v0, p0, Lqve;->d:Lqum;\n\n"
+            "    iget-object v0, v0, Lqum;->a:Locx;\n\n"
+            "    sget-object v1, Locx;->g:Locx;\n\n"
+            "    if-ne v0, v1, :tomte_qve_stock\n\n"
+            "    sget-object p0, Ladtr;->a:Ladtr;\n\n"
+            "    return-object p0\n\n"
+            "    :tomte_qve_stock\n"
+            "    iget-boolean v0, p0, Lqve;->a:Z",
+            ".method public final invoke(Lcvr;Ladvm;)Ljava/lang/Object;",
+        )
+
+    # 6. smali/vgg.smali: register live Lvec session right after Object.<init>() (before p0 is reused).
+    vgg = decoded / "smali/vgg.smali"
+    live_call = f"{LOCK_3A_HELPER}->registerLiveSession(Ljava/lang/Object;)V"
+    if live_call not in vgg.read_text(encoding="utf-8"):
+        replace_once(
+            vgg,
+            "    invoke-direct {p0}, Ljava/lang/Object;-><init>()V\n\n"
+            "    iput-object p1, p0, Lvgg;->b:Lvie;",
+            "    invoke-direct {p0}, Ljava/lang/Object;-><init>()V\n\n"
+            f"    invoke-static {{p0}}, {live_call}\n\n"
+            "    iput-object p1, p0, Lvgg;->b:Lvie;",
+            ".method public constructor <init>(Lvie;Lvgi;Lvft;Lxof;Lvfo;Lvfk;Lvhb;Lvhf;Luul;Ljava/util/concurrent/Executor;Lvcm;Lvhe;Lvqi;Lwde;Lvfx;Lvbh;Lvge;)V",
+        )
+
+    # 7. smali/tk.smali: keep AE/AF/WB locks applied on CaptureRequest.Builder rebuilds (Photo & Video).
     tk = decoded / "smali/tk.smali"
     apply_call = f"{LOCK_3A_HELPER}->applyLocksToBuilder(Landroid/hardware/camera2/CaptureRequest$Builder;)V"
     if apply_call not in tk.read_text(encoding="utf-8"):
@@ -629,7 +851,7 @@ def patch_3a_locks(decoded):
             ".method public final synthetic a(ZLjava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Laaas;Ljava/util/List;)Ltj;",
         )
 
-    # 2. qsz.smali: report cameraId, LENS_FOCUS_DISTANCE, and LENS_FOCAL_LENGTH for AF lock & lens-switch unlock.
+    # 8. smali/qsz.smali: report cameraId, LENS_FOCUS_DISTANCE, and LENS_FOCAL_LENGTH for AF lock & lens-switch unlock.
     qsz = decoded / "smali/qsz.smali"
     frame_call = f"{LOCK_3A_HELPER}->onFrameResult(Ljava/lang/String;FF)V"
     if frame_call not in qsz.read_text(encoding="utf-8"):
@@ -646,25 +868,30 @@ def patch_3a_locks(decoded):
             ".method private constructor <init>(Lvow;ILandroid/graphics/Rect;Ljava/lang/String;Landroid/graphics/Rect;JJF)V",
         )
 
-    # 3. tlb.smali: viewfinder tap+hold toggles all 3 locks when manual_3a_locks is active.
-    tlb = decoded / "smali/tlb.smali"
-    longpress_call = f"{LOCK_3A_HELPER}->onViewfinderLongPress()Z"
-    if longpress_call not in tlb.read_text(encoding="utf-8"):
+    # 9. FocusIndicatorView.smali: preserve native tap+hold yellow lock circle (tlb.smali untouched!) and sync state.
+    fiv = decoded / "smali/com/google/android/apps/camera/focusindicator/FocusIndicatorView.smali"
+    reg_fiv_call = f"{LOCK_3A_HELPER}->registerFocusIndicator(Ljava/lang/Object;)V"
+    if reg_fiv_call not in fiv.read_text(encoding="utf-8"):
         replace_once(
-            tlb,
-            "    .locals 2\n\n"
-            "    iget-object p0, p0, Ltlb;->a:Ltld;",
-            "    .locals 2\n\n"
-            f"    invoke-static {{}}, {longpress_call}\n\n"
-            "    move-result v0\n\n"
-            "    if-eqz v0, :tomte_stock_longpress\n\n"
-            "    return-void\n\n"
-            "    :tomte_stock_longpress\n"
-            "    iget-object p0, p0, Ltlb;->a:Ltld;",
-            ".method public final onLongPress(Landroid/view/MotionEvent;)V",
+            fiv,
+            "    invoke-super {p0}, Landroidx/constraintlayout/widget/ConstraintLayout;->onFinishInflate()V",
+            "    invoke-super {p0}, Landroidx/constraintlayout/widget/ConstraintLayout;->onFinishInflate()V\n\n"
+            f"    invoke-static {{p0}}, {reg_fiv_call}",
+            ".method protected final onFinishInflate()V",
+        )
+    sync_fiv_call = f"{LOCK_3A_HELPER}->onNativeFocusLockChanged(Z)V"
+    if sync_fiv_call not in fiv.read_text(encoding="utf-8"):
+        replace_once(
+            fiv,
+            "    if-eq v1, p1, :cond_4\n\n"
+            "    invoke-static {p1}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;",
+            "    if-eq v1, p1, :cond_4\n\n"
+            f"    invoke-static {{p1}}, {sync_fiv_call}\n\n"
+            "    invoke-static {p1}, Ljava/lang/Boolean;->valueOf(Z)Ljava/lang/Boolean;",
+            ".method public final y(Z)V",
         )
 
-    # 4. CameraActivity.smali: attach/refresh pills on resume (before p0 is clobbered to Lksv) and hide on pause.
+    # 10. CameraActivity.smali: attach/refresh pills on resume (before p0 is clobbered to Lksv) and hide on pause.
     ca = decoded / "smali/com/google/android/apps/camera/activity/main/CameraActivity.smali"
     resume_call = f"{LOCK_3A_HELPER}->onActivityResumed(Landroid/app/Activity;)V"
     if resume_call not in ca.read_text(encoding="utf-8"):
