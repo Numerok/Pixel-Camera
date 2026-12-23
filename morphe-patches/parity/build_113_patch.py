@@ -42,7 +42,7 @@ STOCK_PACKAGE = "com.google.android.GoogleCamera"
 MORPHE_PACKAGE = "com.google.android.GoogleCamera.morphe"
 ENG_PACKAGE = "com.google.android.GoogleCameraEng"
 STOCK_VERSION = "11.3.038.1025013078.20"
-PATCH_VERSION = "1.2.8"
+PATCH_VERSION = "1.2.9"
 LOOKS_LIBRARY = "lib/arm64-v8a/libpropatcher.so"
 DEX_DIRS = {
     "classes.dex": "smali",

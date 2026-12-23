@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T13:27:00",
-  "description": "Pixel Camera 11.3 (v1.2.8): Fix AE / AF / WB lock pills staying hidden due to String-encoded Quick Access slot prefs, add direct slot reporting from qul.g, and match native edge-dock Quick Access card geometry.",
-  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.2.8/morphe-patches-pixelcamera-1.2.8.mpp",
+  "created_at": "2026-12-23T13:37:00",
+  "description": "Pixel Camera 11.3 (v1.2.9): Fix delayed AE and WB lock dispatch by using Lvgg.w/x(af, ae, awb) to bypass Lvfk's 3A-lock blacklist so AE and WB lock/unlock immediately on tap.",
+  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.2.9/morphe-patches-pixelcamera-1.2.9.mpp",
   "signature_download_url": "",
-  "version": "1.2.8"
+  "version": "1.2.9"
 }

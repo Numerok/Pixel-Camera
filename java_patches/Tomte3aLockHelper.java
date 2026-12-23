@@ -105,6 +105,8 @@ public final class Tomte3aLockHelper
 
     private static volatile WeakReference<Object> sLiveSessionRef;
     private static volatile Method sLiveSessionSetMethod;
+    private static volatile Method sLock3AMethod;
+    private static volatile Method sUnlock3AMethod;
     private static volatile Constructor<?> sParamCtor;
 
     private static volatile WeakReference<Object> sFocusIndicatorRef;
@@ -254,15 +256,40 @@ public final class Tomte3aLockHelper
         }
         try {
             sLiveSessionRef = new WeakReference<Object>(session);
+            Class<?> cls = session.getClass();
+            if (sLock3AMethod == null) {
+                sLock3AMethod = cls.getMethod("w", boolean.class, boolean.class, boolean.class);
+            }
+            if (sUnlock3AMethod == null) {
+                sUnlock3AMethod = cls.getMethod("x", boolean.class, boolean.class, boolean.class);
+            }
             if (sLiveSessionSetMethod == null || sParamCtor == null) {
                 Class<?> vexClass = Class.forName("vex");
                 Constructor<?> ctor = vexClass.getConstructor(CaptureRequest.Key.class, Object.class);
-                Method rMethod = session.getClass().getMethod("r", vexClass);
+                Method rMethod = cls.getMethod("r", vexClass);
                 sParamCtor = ctor;
                 sLiveSessionSetMethod = rMethod;
             }
         } catch (Throwable t) {
             Log.w(LOG_TAG, "registerLiveSession failed", t);
+        }
+    }
+
+    private static void dispatch3A(boolean lock, boolean af, boolean ae, boolean awb) {
+        WeakReference<Object> ref = sLiveSessionRef;
+        Object session = ref != null ? ref.get() : null;
+        Method m = lock ? sLock3AMethod : sUnlock3AMethod;
+        String name = lock ? "w" : "x";
+        if (session == null || m == null) {
+            Log.i(LOG_TAG, "dispatch3A skipped (no live Lvec session): " + name
+                    + "(af=" + af + ",ae=" + ae + ",awb=" + awb + ")");
+            return;
+        }
+        try {
+            m.invoke(session, Boolean.valueOf(af), Boolean.valueOf(ae), Boolean.valueOf(awb));
+            Log.i(LOG_TAG, "Lvec." + name + "(af=" + af + ",ae=" + ae + ",awb=" + awb + ")");
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "dispatch3A failed for " + name, t);
         }
     }
 
@@ -296,11 +323,13 @@ public final class Tomte3aLockHelper
     }
 
     private static void pushAeState(boolean locked) {
-        dispatchLiveKey(CaptureRequest.CONTROL_AE_LOCK, Boolean.valueOf(locked));
+        // CONTROL_AE_LOCK is blacklisted in Lvfk.c (Ltpq); use native Lvgg.w/x(af, ae, awb).
+        dispatch3A(locked, false, true, false);
     }
 
     private static void pushWbState(boolean locked) {
-        dispatchLiveKey(CaptureRequest.CONTROL_AWB_LOCK, Boolean.valueOf(locked));
+        // CONTROL_AWB_LOCK is blacklisted in Lvfk.c (Ltpq); use native Lvgg.w/x(af, ae, awb).
+        dispatch3A(locked, false, false, true);
     }
 
     private static void pushAfState(boolean locked, float focusDist) {
