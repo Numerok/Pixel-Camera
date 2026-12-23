@@ -742,7 +742,43 @@ def patch_3a_locks(decoded):
             "    invoke-direct {v0}, Lqul;->n()Ljava/util/Map;",
             ".method private final m(Ljava/util/List;Z)Lyuu;",
         )
-    # Trigger UI attach/refresh whenever Lqul.g() lazily inflates QuickAccessControls or updates slots.
+    # Trigger UI attach/refresh + direct slot reporting whenever Lqul.g() resolves left/right rails.
+    qul_slot_helper = (
+        "\n\n.method private static tomteReportAssignedSlot(Ljava/util/List;Ljava/util/List;)V\n"
+        "    .locals 4\n\n"
+        "    sget-object v0, Locx;->g:Locx;\n\n"
+        "    const/4 v1, -0x1\n\n"
+        "    const/4 v2, 0x0\n\n"
+        "    if-eqz p0, :chk_right\n\n"
+        "    invoke-interface {p0, v0}, Ljava/util/List;->indexOf(Ljava/lang/Object;)I\n\n"
+        "    move-result v3\n\n"
+        "    if-ltz v3, :chk_right\n\n"
+        "    move v1, v3\n\n"
+        "    goto :report\n\n"
+        "    :chk_right\n"
+        "    if-eqz p1, :report\n\n"
+        "    invoke-interface {p1, v0}, Ljava/util/List;->indexOf(Ljava/lang/Object;)I\n\n"
+        "    move-result v3\n\n"
+        "    if-ltz v3, :report\n\n"
+        "    move v1, v3\n\n"
+        "    const/4 v2, 0x1\n\n"
+        "    :report\n"
+        f"    invoke-static {{v2, v1}}, {LOCK_3A_HELPER}->onQuickAccessSlotsResolved(ZI)V\n\n"
+        "    return-void\n"
+        ".end method\n"
+    )
+    qul_now = qul.read_text(encoding="utf-8")
+    if "tomteReportAssignedSlot" not in qul_now:
+        qul.write_text(qul_now.rstrip() + qul_slot_helper, encoding="utf-8")
+        replace_once(
+            qul,
+            "    :goto_0\n"
+            "    iget-object v5, p0, Lqul;->k:Laejh;",
+            "    :goto_0\n"
+            "    invoke-static {v2, v0}, Lqul;->tomteReportAssignedSlot(Ljava/util/List;Ljava/util/List;)V\n\n"
+            "    iget-object v5, p0, Lqul;->k:Laejh;",
+            ".method public final g(J)V",
+        )
     qul_upd_call = f"{LOCK_3A_HELPER}->onQuickAccessUpdated()V"
     if qul_upd_call not in qul.read_text(encoding="utf-8"):
         replace_once(

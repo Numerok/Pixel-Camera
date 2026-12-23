@@ -62,9 +62,11 @@ public final class Tomte3aLockHelper
     private static final int ID_AF = 0x7F0A0792;
     private static final int ID_WB = 0x7F0A0793;
 
-    private static final int COLOR_UNLOCKED_BG = 0x80000000;
-    private static final int COLOR_UNLOCKED_STROKE = 0x66FFFFFF;
-    private static final int COLOR_UNLOCKED_TEXT = 0xE6FFFFFF;
+    private static final int COLOR_CARD_BG = 0x8C1E1E1E;
+
+    private static final int COLOR_UNLOCKED_BG = 0x2EFFFFFF;
+    private static final int COLOR_UNLOCKED_STROKE = 0x24FFFFFF;
+    private static final int COLOR_UNLOCKED_TEXT = 0xD9FFFFFF;
 
     private static final int COLOR_LOCKED_BG = 0xFFFBBF24;
     private static final int COLOR_LOCKED_STROKE = 0xFFFCD34D;
@@ -95,6 +97,11 @@ public final class Tomte3aLockHelper
     private static volatile int sCachedQacTop = -1;
     private static volatile int sCachedQacHeight = -1;
     private static volatile int sLastLoggedSlot = -2;
+    private static volatile String sLastLoggedGeom;
+
+    private static volatile boolean sHasReportedSlots;
+    private static volatile boolean sReportedIsRight;
+    private static volatile int sReportedRow = -1;
 
     private static volatile WeakReference<Object> sLiveSessionRef;
     private static volatile Method sLiveSessionSetMethod;
@@ -152,25 +159,73 @@ public final class Tomte3aLockHelper
         return STOCK_FALLBACK_TITLE_RES;
     }
 
+    public static int parsePrefInt(Object raw) {
+        if (raw instanceof Number) {
+            return ((Number) raw).intValue();
+        }
+        if (raw instanceof CharSequence) {
+            String s = raw.toString().trim();
+            if (s.length() > 0) {
+                try {
+                    return Integer.parseInt(s);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static int readIntPref(SharedPreferences sp, String key) {
+        try {
+            return parsePrefInt(sp.getAll().get(key));
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "readIntPref failed for " + key, t);
+            return -1;
+        }
+    }
+
+    public static void onQuickAccessSlotsResolved(boolean isRight, int rowIdx) {
+        boolean changed = !sHasReportedSlots
+                || sReportedIsRight != isRight
+                || sReportedRow != rowIdx;
+        sHasReportedSlots = true;
+        sReportedIsRight = isRight;
+        sReportedRow = rowIdx;
+        if (changed) {
+            Log.i(LOG_TAG, "onQuickAccessSlotsResolved isRight=" + isRight + " row=" + rowIdx);
+            scheduleUiRefresh();
+        } else if (rowIdx >= 0 && needsUiAttach()) {
+            scheduleUiRefresh();
+        }
+    }
+
     public static int findAssignedSlot(Context ctx) {
+        if (sHasReportedSlots) {
+            if (sReportedRow < 0) {
+                return -1;
+            }
+            int row = sReportedRow == 0 ? 0 : 1;
+            return sReportedIsRight ? (2 + row) : row;
+        }
         if (ctx == null) {
             return -1;
         }
         try {
             SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(ctx);
-            if (sp.getInt(SLOT_LEFT_1, -1) == PLACEHOLDER_LOCX_ID) {
+            if (readIntPref(sp, SLOT_LEFT_1) == PLACEHOLDER_LOCX_ID) {
                 return 0;
             }
-            if (sp.getInt(SLOT_LEFT_2, -1) == PLACEHOLDER_LOCX_ID) {
+            if (readIntPref(sp, SLOT_LEFT_2) == PLACEHOLDER_LOCX_ID) {
                 return 1;
             }
-            if (sp.getInt(SLOT_RIGHT_1, -1) == PLACEHOLDER_LOCX_ID) {
+            if (readIntPref(sp, SLOT_RIGHT_1) == PLACEHOLDER_LOCX_ID) {
                 return 2;
             }
-            if (sp.getInt(SLOT_RIGHT_2, -1) == PLACEHOLDER_LOCX_ID) {
+            if (readIntPref(sp, SLOT_RIGHT_2) == PLACEHOLDER_LOCX_ID) {
                 return 3;
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "findAssignedSlot failed", t);
         }
         return -1;
     }
@@ -636,14 +691,17 @@ public final class Tomte3aLockHelper
             return found;
         }
 
+        int padPx = dp(activity, 4);
+        int gapPx = dp(activity, 4);
+
         LinearLayout container = new LinearLayout(activity);
         container.setTag(OVERLAY_TAG);
         container.setOrientation(LinearLayout.VERTICAL);
         container.setGravity(Gravity.CENTER_HORIZONTAL);
-        container.setClickable(false);
+        container.setPadding(padPx, padPx, padPx, padPx);
+        container.setClickable(true);
         container.setFocusable(false);
 
-        int gapPx = dp(activity, 2);
         TextView ae = createPill(activity, ID_AE, "AE", 0);
         TextView af = createPill(activity, ID_AF, "AF", gapPx);
         TextView wb = createPill(activity, ID_WB, "WB", gapPx);
@@ -658,7 +716,7 @@ public final class Tomte3aLockHelper
         sContainerRef = new WeakReference<LinearLayout>(container);
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                dp(activity, 44),
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.START | Gravity.TOP);
         content.addView(container, lp);
@@ -670,7 +728,7 @@ public final class Tomte3aLockHelper
         tv.setId(id);
         tv.setText(label);
         tv.setGravity(Gravity.CENTER);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setIncludeFontPadding(false);
         tv.setClickable(true);
@@ -678,10 +736,23 @@ public final class Tomte3aLockHelper
         tv.setOnClickListener(INSTANCE);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                dp(activity, 36), dp(activity, 19));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 30));
         lp.topMargin = topMarginPx;
         tv.setLayoutParams(lp);
         return tv;
+    }
+
+    private static void applyContainerBackground(Activity activity, LinearLayout container, boolean isRight) {
+        float r = dp(activity, 16);
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setShape(GradientDrawable.RECTANGLE);
+        cardBg.setColor(COLOR_CARD_BG);
+        if (isRight) {
+            cardBg.setCornerRadii(new float[] { r, r, 0f, 0f, 0f, 0f, r, r });
+        } else {
+            cardBg.setCornerRadii(new float[] { 0f, 0f, r, r, r, r, 0f, 0f });
+        }
+        container.setBackground(cardBg);
     }
 
     private static void updatePillStyles(Activity activity) {
@@ -697,7 +768,7 @@ public final class Tomte3aLockHelper
         }
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(dp(activity, 7));
+        bg.setCornerRadius(dp(activity, 10));
         if (locked) {
             bg.setColor(COLOR_LOCKED_BG);
             bg.setStroke(dp(activity, 1), COLOR_LOCKED_STROKE);
@@ -707,7 +778,7 @@ public final class Tomte3aLockHelper
             bg.setColor(COLOR_UNLOCKED_BG);
             bg.setStroke(dp(activity, 1), COLOR_UNLOCKED_STROKE);
             tv.setTextColor(COLOR_UNLOCKED_TEXT);
-            tv.setAlpha(0.92f);
+            tv.setAlpha(0.85f);
         }
         tv.setBackground(bg);
     }
@@ -747,14 +818,18 @@ public final class Tomte3aLockHelper
     }
 
     private static int getVisualRowIndex(Context ctx, int slotIdx) {
+        if (sHasReportedSlots && sReportedRow >= 0) {
+            return sReportedRow == 0 ? 0 : 1;
+        }
         if (slotIdx == 0 || slotIdx == 2) {
             return 0;
         }
         try {
             SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(ctx);
-            int firstId = sp.getInt(slotIdx == 1 ? SLOT_LEFT_1 : SLOT_RIGHT_1, -1);
+            int firstId = readIntPref(sp, slotIdx == 1 ? SLOT_LEFT_1 : SLOT_RIGHT_1);
             return firstId >= 0 ? 1 : 0;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w(LOG_TAG, "getVisualRowIndex failed", t);
             return 0;
         }
     }
@@ -763,6 +838,8 @@ public final class Tomte3aLockHelper
             Activity activity, ViewGroup content, LinearLayout container, int slotIdx) {
         boolean isRight = (slotIdx == 2 || slotIdx == 3);
         int visualRow = getVisualRowIndex(activity, slotIdx);
+
+        applyContainerBackground(activity, container, isRight);
 
         int contentH = content.getHeight();
         if (contentH <= 0) {
@@ -784,31 +861,32 @@ public final class Tomte3aLockHelper
             sCachedQacHeight = qacH;
         }
 
-        // Stack total height: 3 * 19dp + 2 * 2dp = 61dp, centered on the reserved slot.
-        int stackH = dp(activity, 61);
-        int slotPitch = dp(activity, 58);
+        // Edge-dock card height: 3 * 30dp + 2 * 4dp gap + 2 * 4dp pad = 106dp.
+        int stackH = dp(activity, 106);
+        int slotPitch = dp(activity, 114);
         int slotCenterY;
         if (qacTopPx >= 0 && qacH > 0) {
-            if (qacH > dp(activity, 90)) {
-                slotCenterY = qacTopPx + dp(activity, 34) + (visualRow * slotPitch);
+            if (qacH > dp(activity, 140)) {
+                slotCenterY = qacTopPx + (qacH / 4) + (visualRow * (qacH / 2));
             } else {
-                slotCenterY = qacTopPx + (qacH / 2);
+                slotCenterY = qacTopPx + (qacH / 2) + (visualRow * slotPitch);
             }
         } else {
-            // Fallback when QuickAccessControls has not laid out yet: ~36% / ~52% of root height.
-            float frac = visualRow == 0 ? 0.36f : 0.52f;
+            // Fallback matching native Quick Access vertical bands (~36% / ~54% of root height).
+            float frac = visualRow == 0 ? 0.36f : 0.54f;
             slotCenterY = Math.round(contentH * frac);
         }
         int topMargin = slotCenterY - (stackH / 2);
         int minTop = dp(activity, 88);
-        int maxTop = Math.max(minTop, contentH - dp(activity, 200));
+        int maxTop = Math.max(minTop, contentH - dp(activity, 210));
         if (topMargin < minTop) {
             topMargin = minTop;
         } else if (topMargin > maxTop) {
             topMargin = maxTop;
         }
 
-        int edgeMargin = dp(activity, 12);
+        int cardW = dp(activity, 44);
+        int edgeMargin = 0;
         int gravity = (isRight ? Gravity.END : Gravity.START) | Gravity.TOP;
 
         ViewGroup.LayoutParams rawLp = container.getLayoutParams();
@@ -818,21 +896,30 @@ public final class Tomte3aLockHelper
             lp = (FrameLayout.LayoutParams) rawLp;
         } else {
             lp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    cardW,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     gravity);
             created = true;
         }
         if (created
+                || lp.width != cardW
                 || lp.gravity != gravity
                 || lp.topMargin != topMargin
                 || lp.getMarginStart() != edgeMargin
                 || lp.getMarginEnd() != edgeMargin) {
+            lp.width = cardW;
             lp.gravity = gravity;
             lp.topMargin = topMargin;
             lp.setMarginStart(edgeMargin);
             lp.setMarginEnd(edgeMargin);
             container.setLayoutParams(lp);
+        }
+
+        String geom = "slot=" + slotIdx + " right=" + isRight + " row=" + visualRow
+                + " qac=" + qacTopPx + "/" + qacH + " top=" + topMargin;
+        if (!geom.equals(sLastLoggedGeom)) {
+            sLastLoggedGeom = geom;
+            Log.i(LOG_TAG, "Positioned edge-dock card: " + geom);
         }
     }
 

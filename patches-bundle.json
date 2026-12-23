@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T13:15:00",
-  "description": "Pixel Camera 11.3 (v1.2.7): Fix ClassCastException crash in QuickAccessControls placeholder (qxj.i Float->String cast) and keep assigned AE / AF / WB lock pills always visible with cached/fallback rail positioning and diagnostics.",
-  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.2.7/morphe-patches-pixelcamera-1.2.7.mpp",
+  "created_at": "2026-12-23T13:27:00",
+  "description": "Pixel Camera 11.3 (v1.2.8): Fix AE / AF / WB lock pills staying hidden due to String-encoded Quick Access slot prefs, add direct slot reporting from qul.g, and match native edge-dock Quick Access card geometry.",
+  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.2.8/morphe-patches-pixelcamera-1.2.8.mpp",
   "signature_download_url": "",
-  "version": "1.2.7"
+  "version": "1.2.8"
 }
