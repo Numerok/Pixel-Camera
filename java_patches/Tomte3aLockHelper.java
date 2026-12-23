@@ -92,6 +92,9 @@ public final class Tomte3aLockHelper
     private static volatile String sLastCameraId;
 
     private static volatile int sCachedTitleResId;
+    private static volatile int sCachedQacTop = -1;
+    private static volatile int sCachedQacHeight = -1;
+    private static volatile int sLastLoggedSlot = -2;
 
     private static volatile WeakReference<Object> sLiveSessionRef;
     private static volatile Method sLiveSessionSetMethod;
@@ -217,11 +220,13 @@ public final class Tomte3aLockHelper
         Method rMethod = sLiveSessionSetMethod;
         Constructor<?> ctor = sParamCtor;
         if (session == null || rMethod == null || ctor == null) {
+            Log.i(LOG_TAG, "dispatchLiveKey skipped (no live Lvec session): " + key);
             return;
         }
         try {
             Object param = ctor.newInstance(key, value);
             rMethod.invoke(session, param);
+            Log.i(LOG_TAG, "Lvec.r(" + key.getName() + "=" + value + ")");
         } catch (Throwable t) {
             Log.w(LOG_TAG, "dispatchLiveKey failed for " + key, t);
         }
@@ -310,6 +315,7 @@ public final class Tomte3aLockHelper
                 }
                 sWbLocked = true;
                 sPendingWbUnlock = false;
+                Log.i(LOG_TAG, "Native tap+hold lock -> locking WB too");
                 pushWbState(true);
             } else {
                 sAeLocked = false;
@@ -317,6 +323,7 @@ public final class Tomte3aLockHelper
                 sLockedFocusDistance = -1.0f;
                 sPendingAeUnlock = false;
                 sPendingAfUnlock = false;
+                Log.i(LOG_TAG, "Native focus unlock -> cleared AE/AF pills");
             }
             scheduleUiRefresh();
         } catch (Throwable t) {
@@ -327,10 +334,26 @@ public final class Tomte3aLockHelper
     // ---- QuickAccessControls slider-expanded callback (Lqva.a) ----
 
     public static void onQuickAccessSliderExpanded(boolean expanded) {
-        if (sSliderExpanded != expanded) {
-            sSliderExpanded = expanded;
+        boolean changed = (sSliderExpanded != expanded);
+        sSliderExpanded = expanded;
+        if (changed || (!expanded && needsUiAttach())) {
             scheduleUiRefresh();
         }
+    }
+
+    public static void onQuickAccessUpdated() {
+        scheduleUiRefresh();
+    }
+
+    private static boolean needsUiAttach() {
+        WeakReference<View> qacRef = sQacViewRef;
+        View qac = qacRef != null ? qacRef.get() : null;
+        if (qac == null || !qac.isAttachedToWindow()) {
+            return true;
+        }
+        WeakReference<LinearLayout> cRef = sContainerRef;
+        LinearLayout container = cRef != null ? cRef.get() : null;
+        return container == null || container.getVisibility() != View.VISIBLE;
     }
 
     // ---- Camera2 Frame Result hook (smali/qsz.smali) ----
@@ -448,6 +471,7 @@ public final class Tomte3aLockHelper
         }
         pushAeState(lock);
         syncNativeIndicator(sAeLocked || sAfLocked);
+        Log.i(LOG_TAG, "Pill toggle AE -> " + lock);
     }
 
     private static void toggleAf() {
@@ -460,6 +484,7 @@ public final class Tomte3aLockHelper
                 sPendingAfUnlock = false;
                 pushAfState(true, d);
                 syncNativeIndicator(true);
+                Log.i(LOG_TAG, "Pill toggle AF -> true (dist=" + d + ")");
             } else {
                 Log.i(LOG_TAG, "AF lock requested before first focus distance result");
             }
@@ -469,6 +494,7 @@ public final class Tomte3aLockHelper
             sPendingAfUnlock = true;
             pushAfState(false, -1.0f);
             syncNativeIndicator(sAeLocked);
+            Log.i(LOG_TAG, "Pill toggle AF -> false");
         }
     }
 
@@ -483,6 +509,7 @@ public final class Tomte3aLockHelper
         }
         // WB is independent: do NOT touch FocusIndicatorView / yellow lock circle.
         pushWbState(lock);
+        Log.i(LOG_TAG, "Pill toggle WB -> " + lock);
     }
 
     // ---- Activity lifecycle hooks (CameraActivity.smali) ----
@@ -493,6 +520,8 @@ public final class Tomte3aLockHelper
         }
         try {
             sActivityRef = new WeakReference<Activity>(activity);
+            Log.i(LOG_TAG, "onActivityResumed slot=" + findAssignedSlot(activity)
+                    + " enabled=" + isPatchEnabled());
             scheduleUiRefresh();
         } catch (Throwable t) {
             Log.w(LOG_TAG, "onActivityResumed failed", t);
@@ -536,6 +565,12 @@ public final class Tomte3aLockHelper
 
             LinearLayout container = findOrCreateContainer(activity, content);
             int slotIdx = findAssignedSlot(activity);
+            if (slotIdx != sLastLoggedSlot) {
+                sLastLoggedSlot = slotIdx;
+                Log.i(LOG_TAG, "Assigned Quick Access slot=" + slotIdx
+                        + " sliderExpanded=" + sSliderExpanded
+                        + " patchEnabled=" + isPatchEnabled());
+            }
             if (!isPatchEnabled() || slotIdx < 0 || sSliderExpanded) {
                 if (container.getVisibility() != View.GONE) {
                     container.setVisibility(View.GONE);
@@ -734,27 +769,35 @@ public final class Tomte3aLockHelper
             contentH = activity.getResources().getDisplayMetrics().heightPixels;
         }
 
-        int qacTopPx = contentH / 2 - dp(activity, 56);
-        int qacH = dp(activity, 120);
+        int qacTopPx = sCachedQacTop;
+        int qacH = sCachedQacHeight;
         WeakReference<View> qacRef = sQacViewRef;
         View qac = qacRef != null ? qacRef.get() : null;
-        if (qac != null && qac.isAttachedToWindow() && qac.getHeight() > 0) {
+        if (qac != null && qac.isAttachedToWindow() && qac.getWidth() > 0 && qac.getHeight() > 0) {
             int[] qacLoc = new int[2];
             int[] contentLoc = new int[2];
             qac.getLocationInWindow(qacLoc);
             content.getLocationInWindow(contentLoc);
             qacTopPx = qacLoc[1] - contentLoc[1];
             qacH = qac.getHeight();
+            sCachedQacTop = qacTopPx;
+            sCachedQacHeight = qacH;
         }
 
         // Stack total height: 3 * 19dp + 2 * 2dp = 61dp, centered on the reserved slot.
         int stackH = dp(activity, 61);
         int slotPitch = dp(activity, 58);
         int slotCenterY;
-        if (qacH > dp(activity, 90)) {
-            slotCenterY = qacTopPx + dp(activity, 34) + (visualRow * slotPitch);
+        if (qacTopPx >= 0 && qacH > 0) {
+            if (qacH > dp(activity, 90)) {
+                slotCenterY = qacTopPx + dp(activity, 34) + (visualRow * slotPitch);
+            } else {
+                slotCenterY = qacTopPx + (qacH / 2);
+            }
         } else {
-            slotCenterY = qacTopPx + (qacH / 2);
+            // Fallback when QuickAccessControls has not laid out yet: ~36% / ~52% of root height.
+            float frac = visualRow == 0 ? 0.36f : 0.52f;
+            slotCenterY = Math.round(contentH * frac);
         }
         int topMargin = slotCenterY - (stackH / 2);
         int minTop = dp(activity, 88);
@@ -765,7 +808,7 @@ public final class Tomte3aLockHelper
             topMargin = maxTop;
         }
 
-        int edgeMargin = dp(activity, 14);
+        int edgeMargin = dp(activity, 12);
         int gravity = (isRight ? Gravity.END : Gravity.START) | Gravity.TOP;
 
         ViewGroup.LayoutParams rawLp = container.getLayoutParams();

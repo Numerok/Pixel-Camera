@@ -707,9 +707,7 @@ def patch_3a_locks(decoded):
             "    new-instance v3, Lxof;\n\n"
             "    invoke-direct {v3}, Lxof;-><init>()V\n\n"
             "    const/4 v4, 0x1\n\n"
-            "    const/4 v5, 0x0\n\n"
-            "    invoke-static {v5}, Ljava/lang/Float;->valueOf(F)Ljava/lang/Float;\n\n"
-            "    move-result-object v5\n\n"
+            "    const-string v5, \"\"\n\n"
             "    invoke-static {v5}, Laeji;->a(Ljava/lang/Object;)Laejh;\n\n"
             "    move-result-object v5\n\n"
             "    sget-object v6, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;\n\n"
@@ -743,6 +741,18 @@ def patch_3a_locks(decoded):
             "    :tomte_not_3a_slot\n"
             "    invoke-direct {v0}, Lqul;->n()Ljava/util/Map;",
             ".method private final m(Ljava/util/List;Z)Lyuu;",
+        )
+    # Trigger UI attach/refresh whenever Lqul.g() lazily inflates QuickAccessControls or updates slots.
+    qul_upd_call = f"{LOCK_3A_HELPER}->onQuickAccessUpdated()V"
+    if qul_upd_call not in qul.read_text(encoding="utf-8"):
+        replace_once(
+            qul,
+            "    invoke-virtual {v5, v0}, Laejh;->e(Ljava/lang/Object;)V\n\n"
+            "    iget-object v0, p0, Lqul;->p:Ladvq;",
+            "    invoke-virtual {v5, v0}, Laejh;->e(Ljava/lang/Object;)V\n\n"
+            f"    invoke-static {{}}, {qul_upd_call}\n\n"
+            "    iget-object v0, p0, Lqul;->p:Ladvq;",
+            ".method public final g(J)V",
         )
 
     # 3. smali/qxj.smali: keep reserved layout box for Locx.g while skipping background fill & slider draw.
