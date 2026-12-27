@@ -1657,11 +1657,11 @@
 
     sget v1, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sCurrentGz:F
 
-    const v2, 0x3f333333    # 0.7f
+    const v2, 0x3ecccccd    # 0.4f
 
     mul-float/2addr v1, v2
 
-    const v2, 0x3e99999a    # 0.3f
+    const v2, 0x3f19999a    # 0.6f
 
     mul-float/2addr v0, v2
 
@@ -1710,7 +1710,7 @@
 
     sget v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sCurrentGz:F
 
-    const/high16 v2, 0x40900000    # 4.5f
+    const/high16 v2, 0x40600000    # 3.5f
 
     cmpl-float v2, v0, v2
 
@@ -1720,7 +1720,7 @@
 
     sub-float/2addr v0, v2
 
-    const/high16 v2, 0x40200000    # 2.5f
+    const v2, 0x3fe66666    # 1.8f
 
     cmpl-float v0, v0, v2
 

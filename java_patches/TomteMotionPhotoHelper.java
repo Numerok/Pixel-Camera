@@ -488,7 +488,7 @@ public final class TomteMotionPhotoHelper {
             if (Float.isNaN(gz) || Float.isInfinite(gz)) {
                 return;
             }
-            sCurrentGz = sHasAccel ? (sCurrentGz * 0.7f + gz * 0.3f) : gz;
+            sCurrentGz = sHasAccel ? (sCurrentGz * 0.4f + gz * 0.6f) : gz;
             sHasAccel = true;
         } catch (Throwable ignored) {
         }
@@ -501,8 +501,8 @@ public final class TomteMotionPhotoHelper {
 
     public static boolean isDownwardTiltDetected() {
         return sHasAccel && sHasShutterGz
-                && sCurrentGz > 4.5f
-                && (sCurrentGz - sShutterGz) > 2.5f;
+                && sCurrentGz > 3.5f
+                && (sCurrentGz - sShutterGz) > 1.8f;
     }
 
     // ---- Continuous Playback XMP Metadata ----

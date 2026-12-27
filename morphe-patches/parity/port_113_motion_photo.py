@@ -1273,6 +1273,60 @@ def patch_camera_extras(decoded):
             ".method public final a(Z)V",
         )
 
+    # 1b. Slider controllers write Boolean.TRUE directly to Lpfy.a (wired to CaptureRequest.CONTROL_AE_LOCK
+    #     via Losb.$cid=4), bypassing qdi/rxu. Guard those direct writes while keeping Lodl.c(true) and
+    #     leaving tap/long-press AE/AF lock handlers (pxd/pxg/rxv) untouched.
+    odi = decoded / "smali/odi.smali"
+    if qdi_call not in odi.read_text(encoding="utf-8"):
+        replace_once(
+            odi,
+            "    iget-object p2, p0, Lodi;->w:Luwc;\n\n"
+            "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
+            "    invoke-interface {p2, v0}, Luwc;->a(Ljava/lang/Object;)V",
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-nez v0, :tomte_odi_skip_ae_lock\n\n"
+            "    iget-object p2, p0, Lodi;->w:Luwc;\n\n"
+            "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
+            "    invoke-interface {p2, v0}, Luwc;->a(Ljava/lang/Object;)V\n\n"
+            "    :tomte_odi_skip_ae_lock",
+            ".method public final r(FZLtcl;)V",
+        )
+
+    odu = decoded / "smali/odu.smali"
+    if qdi_call not in odu.read_text(encoding="utf-8"):
+        replace_once(
+            odu,
+            "    iget-object p2, p0, Lodu;->x:Luwc;\n\n"
+            "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
+            "    invoke-interface {p2, v0}, Luwc;->a(Ljava/lang/Object;)V",
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-nez v0, :tomte_odu_skip_ae_lock\n\n"
+            "    iget-object p2, p0, Lodu;->x:Luwc;\n\n"
+            "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
+            "    invoke-interface {p2, v0}, Luwc;->a(Ljava/lang/Object;)V\n\n"
+            "    :tomte_odu_skip_ae_lock",
+            ".method public final r(FZLtcl;)V",
+        )
+
+    odr = decoded / "smali/odr.smali"
+    if qdi_call not in odr.read_text(encoding="utf-8"):
+        replace_once(
+            odr,
+            "    iget-object p2, p0, Lodr;->o:Luwc;\n\n"
+            "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
+            "    invoke-interface {p2, v0}, Luwc;->a(Ljava/lang/Object;)V",
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-nez v0, :tomte_odr_skip_ae_lock\n\n"
+            "    iget-object p2, p0, Lodr;->o:Luwc;\n\n"
+            "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
+            "    invoke-interface {p2, v0}, Luwc;->a(Ljava/lang/Object;)V\n\n"
+            "    :tomte_odr_skip_ae_lock",
+            ".method public final t(FZLtcl;)V",
+        )
+
     # 3. Disable automatic face brightening (HDR+ AeShotParams + PortraitRequest).
     aais = decoded / "smali/aais.smali"
     fb_float_call = f"{EXTRAS_HELPER}->overrideFaceBrighteningFloat(F)F"
