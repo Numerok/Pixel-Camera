@@ -3,7 +3,7 @@
 
 
 # static fields
-.field private static final ACTIVE_AUDIO_GRACE_US:J = 0x30d40L
+.field private static final ACTIVE_AUDIO_GRACE_US:J = 0x1046aL
 .field private static final DEFAULT_POST_NS:J = 0x59682f00L
 .field private static final DEFAULT_PRE_US:J = 0x16e360L
 .field private static final DEFAULT_TOTAL_MAX_US:J = 0x2dc6c0L
@@ -26,8 +26,12 @@
 .field private static final STOCK_AUDIO_GRACE_US:J = 0x1046aL
 
 .field private static volatile sActiveSamplerRef:Ljava/lang/ref/WeakReference;
+.field private static volatile sCurrentGz:F
+.field private static volatile sHasAccel:Z
+.field private static volatile sHasShutterGz:Z
 .field private static volatile sSessionId:Ljava/lang/String;
 .field private static final sShotSessionIds:Ljava/util/WeakHashMap;
+.field private static volatile sShutterGz:F
 
 
 # direct methods
@@ -286,7 +290,7 @@
 
     if-eqz v0, :cond_stock
 
-    const-wide/32 v0, 0x30d40
+    const-wide/32 v0, 0x1046a
 
     return-wide v0
 
@@ -1054,6 +1058,66 @@
     return-wide v0
 .end method
 
+.method public static getPreShutterFrames()I
+    .locals 5
+
+    const/16 v0, 0x2d
+
+    :try_start_0
+    const-string v1, "motion_photo_length"
+
+    invoke-static {v1}, Lcom/google/android/patch/cameralooks/TomteInitHelper;->isPatchEnabled(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_patch_on
+
+    return v0
+
+    :cond_patch_on
+    invoke-static {}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->getPreShutterUs()J
+
+    move-result-wide v1
+
+    const-wide/32 v3, 0x16e360
+
+    cmp-long v3, v1, v3
+
+    if-gtz v3, :cond_calc
+
+    return v0
+
+    :cond_calc
+    const-wide/16 v3, 0x1e
+
+    mul-long/2addr v1, v3
+
+    const-wide/32 v3, 0xf4240
+
+    div-long/2addr v1, v3
+
+    long-to-int v1, v1
+
+    if-ge v1, v0, :cond_cap
+
+    return v0
+
+    :cond_cap
+    const/16 v2, 0x60
+
+    if-le v1, v2, :cond_ret
+
+    return v2
+
+    :cond_ret
+    return v1
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
+    return v0
+.end method
+
 .method public static shouldDisableAutoTrim()Z
     .locals 3
 
@@ -1534,6 +1598,137 @@
     return v0
 
     :cond_no
+    return v1
+.end method
+
+.method public static onSensorEvent(Landroid/hardware/SensorEvent;)V
+    .locals 3
+
+    if-eqz p0, :cond_ret
+
+    :try_start_0
+    iget-object v0, p0, Landroid/hardware/SensorEvent;->sensor:Landroid/hardware/Sensor;
+
+    if-eqz v0, :cond_ret
+
+    invoke-virtual {v0}, Landroid/hardware/Sensor;->getType()I
+
+    move-result v0
+
+    const/4 v1, 0x1
+
+    if-eq v0, v1, :cond_check_vals
+
+    return-void
+
+    :cond_check_vals
+    iget-object v0, p0, Landroid/hardware/SensorEvent;->values:[F
+
+    if-eqz v0, :cond_ret
+
+    array-length v2, v0
+
+    const/4 v1, 0x3
+
+    if-lt v2, v1, :cond_ret
+
+    const/4 v1, 0x2
+
+    aget v0, v0, v1
+
+    invoke-static {v0}, Ljava/lang/Float;->isNaN(F)Z
+
+    move-result v1
+
+    if-nez v1, :cond_ret
+
+    invoke-static {v0}, Ljava/lang/Float;->isInfinite(F)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_update
+
+    return-void
+
+    :cond_update
+    sget-boolean v1, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sHasAccel:Z
+
+    if-eqz v1, :cond_first
+
+    sget v1, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sCurrentGz:F
+
+    const v2, 0x3f333333    # 0.7f
+
+    mul-float/2addr v1, v2
+
+    const v2, 0x3e99999a    # 0.3f
+
+    mul-float/2addr v0, v2
+
+    add-float/2addr v0, v1
+
+    :cond_first
+    sput v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sCurrentGz:F
+
+    const/4 v0, 0x1
+
+    sput-boolean v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sHasAccel:Z
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
+    :cond_ret
+    return-void
+.end method
+
+.method public static onShutterTiltBaseline()V
+    .locals 1
+
+    sget v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sCurrentGz:F
+
+    sput v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sShutterGz:F
+
+    sget-boolean v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sHasAccel:Z
+
+    sput-boolean v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sHasShutterGz:Z
+
+    return-void
+.end method
+
+.method public static isDownwardTiltDetected()Z
+    .locals 3
+
+    sget-boolean v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sHasAccel:Z
+
+    const/4 v1, 0x0
+
+    if-eqz v0, :cond_ret
+
+    sget-boolean v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sHasShutterGz:Z
+
+    if-eqz v0, :cond_ret
+
+    sget v0, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sCurrentGz:F
+
+    const/high16 v2, 0x40900000    # 4.5f
+
+    cmpl-float v2, v0, v2
+
+    if-lez v2, :cond_ret
+
+    sget v2, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->sShutterGz:F
+
+    sub-float/2addr v0, v2
+
+    const/high16 v2, 0x40200000    # 2.5f
+
+    cmpl-float v0, v0, v2
+
+    if-lez v0, :cond_ret
+
+    const/4 v1, 0x1
+
+    :cond_ret
     return v1
 .end method
 

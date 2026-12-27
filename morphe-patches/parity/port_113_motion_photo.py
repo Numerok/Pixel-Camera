@@ -1,4 +1,4 @@
-"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.3.0) bytecode hooks + shutter sound + RAW preview strip + 3A locks + extras.
+"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.3.2) bytecode hooks + shutter sound + RAW preview strip + 3A locks + extras.
 
 All 6 features are independently gated via TomteInitHelper.isPatchEnabled(key):
   - motion_photo_audio
@@ -37,6 +37,7 @@ MOTION_PHOTO_CLASSES2_RELOCATE = (
     "qva.smali",
     "qve.smali",
     "qdi.smali",
+    "rxu.smali",
     "myq.smali",
     "ngi.smali",
 )
@@ -216,7 +217,7 @@ def _patch_audio(decoded):
         ".method private final c()V",
     )
 
-    # 6. ohl.a: safety-net start of Lmig for regular Motion Photos (v7 == 0) when audio is enabled.
+    # 6. ohl.a: latch accelerometer tilt baseline & safety-net start of Lmig for regular Motion Photos (v7 == 0).
     replace_once(
         decoded / "smali/ohl.smali",
         "    if-eqz v7, :cond_6\n\n"
@@ -224,6 +225,7 @@ def _patch_audio(decoded):
         "    iget-object v0, v0, Lomu;->d:Ljava/util/concurrent/atomic/AtomicBoolean;\n\n"
         "    invoke-virtual {v0, v8}, Ljava/util/concurrent/atomic/AtomicBoolean;->set(Z)V\n\n"
         "    iget-object v0, v1, Lohl;->g:Lymt;",
+        f"    invoke-static {{}}, {MOTION_HELPER}->onShutterTiltBaseline()V\n\n"
         "    if-nez v7, :tomte_mp_aud_ls\n\n"
         f"    invoke-static {{}}, {MOTION_HELPER}->shouldStartRegularShotAudio()Z\n\n"
         "    move-result v0\n\n"
@@ -238,22 +240,157 @@ def _patch_audio(decoded):
         ".method public final declared-synchronized a(Lreq;IZLymt;)Lohy;",
     )
 
-    # 7. oin.e: extend regular Motion Photo audio tail grace (66,666 us -> 200,000 us when audio is enabled).
+    # 7. oin.e: route regular Motion Photo audio tail grace through helper (66,666 us; clamping handles exact A/V sync).
+    oin = decoded / "smali/oin.smali"
     replace_once(
-        decoded / "smali/oin.smali",
+        oin,
         "    const-wide/32 v12, 0x1046a",
         f"    invoke-static {{v6}}, {MOTION_HELPER}->getAudioTailGraceUs(Z)J\n\n"
         "    move-result-wide v12",
         ".method public final e(J)Lxqp;",
     )
 
-    # 8. oin.c: close audio track at clip END (not START) for regular Motion Photos when audio is enabled.
+    # 8. oin.c: close audio track at clip END (not START) for regular Motion Photos when audio is enabled,
+    #    AND clamp audio [startUs, endUs] to actual video keyframe start / last video frame PTS.
+    oin_src = oin.read_text(encoding="utf-8")
+    if "tomteClampAudioStartUs" not in oin_src:
+        oin_helpers = (
+            "\n\n.method private static tomteClampAudioStartUs(Loin;J)J\n"
+            "    .locals 12\n\n"
+            "    if-nez p0, :chk_vid\n\n"
+            "    return-wide p1\n\n"
+            "    :chk_vid\n"
+            "    :try_start_0\n"
+            "    iget-object v0, p0, Loin;->g:Loio;\n\n"
+            "    instance-of v1, v0, Loiq;\n\n"
+            "    if-nez v1, :is_oiq\n\n"
+            "    return-wide p1\n\n"
+            "    :is_oiq\n"
+            "    check-cast v0, Loiq;\n\n"
+            "    monitor-enter v0\n\n"
+            "    :try_start_1\n"
+            "    iget-wide v1, v0, Loiq;->h:J\n\n"
+            "    const-wide/16 v3, 0x1\n\n"
+            "    add-long/2addr v1, v3\n\n"
+            "    iget-wide v5, v0, Loiq;->i:J\n\n"
+            "    iget-object v7, v0, Loiq;->d:Ljava/util/HashMap;\n\n"
+            "    :loop_kf\n"
+            "    cmp-long v8, v1, v5\n\n"
+            "    if-gez v8, :no_kf\n\n"
+            "    invoke-static {v1, v2}, Ljava/lang/Long;->valueOf(J)Ljava/lang/Long;\n\n"
+            "    move-result-object v8\n\n"
+            "    invoke-virtual {v7, v8}, Ljava/util/HashMap;->get(Ljava/lang/Object;)Ljava/lang/Object;\n\n"
+            "    move-result-object v8\n\n"
+            "    check-cast v8, Laabu;\n\n"
+            "    if-eqz v8, :next_kf\n\n"
+            "    iget-object v8, v8, Laabu;->a:Ljava/lang/Object;\n\n"
+            "    check-cast v8, Landroid/media/MediaCodec$BufferInfo;\n\n"
+            "    if-eqz v8, :next_kf\n\n"
+            "    iget-wide v9, v8, Landroid/media/MediaCodec$BufferInfo;->presentationTimeUs:J\n\n"
+            "    cmp-long v11, v9, p1\n\n"
+            "    if-ltz v11, :next_kf\n\n"
+            "    iget v8, v8, Landroid/media/MediaCodec$BufferInfo;->flags:I\n\n"
+            "    and-int/lit8 v8, v8, 0x1\n\n"
+            "    if-eqz v8, :next_kf\n\n"
+            "    monitor-exit v0\n\n"
+            "    return-wide v9\n\n"
+            "    :next_kf\n"
+            "    add-long/2addr v1, v3\n\n"
+            "    goto :loop_kf\n\n"
+            "    :no_kf\n"
+            "    monitor-exit v0\n"
+            "    :try_end_1\n"
+            "    .catchall {:try_start_1 .. :try_end_1} :catchall_0\n\n"
+            "    return-wide p1\n\n"
+            "    :catchall_0\n"
+            "    move-exception v1\n\n"
+            "    :try_start_2\n"
+            "    monitor-exit v0\n"
+            "    :try_end_2\n"
+            "    .catchall {:try_start_2 .. :try_end_2} :catchall_0\n\n"
+            "    :try_start_3\n"
+            "    throw v1\n"
+            "    :try_end_3\n"
+            "    .catch Ljava/lang/Throwable; {:try_start_3 .. :try_end_3} :catch_0\n\n"
+            "    :catch_0\n"
+            "    return-wide p1\n"
+            ".end method\n\n"
+            ".method private static tomteClampAudioEndUs(Loin;JJ)J\n"
+            "    .locals 6\n\n"
+            "    if-nez p0, :chk_vid\n\n"
+            "    return-wide p3\n\n"
+            "    :chk_vid\n"
+            "    :try_start_0\n"
+            "    iget-object v0, p0, Loin;->g:Loio;\n\n"
+            "    instance-of v1, v0, Loiq;\n\n"
+            "    if-nez v1, :is_oiq\n\n"
+            "    return-wide p3\n\n"
+            "    :is_oiq\n"
+            "    check-cast v0, Loiq;\n\n"
+            "    monitor-enter v0\n\n"
+            "    :try_start_1\n"
+            "    iget-wide v1, v0, Loiq;->f:J\n\n"
+            "    cmp-long v3, v1, p1\n\n"
+            "    if-ltz v3, :use_stock\n\n"
+            "    cmp-long v3, v1, p3\n\n"
+            "    if-gez v3, :use_stock\n\n"
+            "    monitor-exit v0\n\n"
+            "    return-wide v1\n\n"
+            "    :use_stock\n"
+            "    monitor-exit v0\n"
+            "    :try_end_1\n"
+            "    .catchall {:try_start_1 .. :try_end_1} :catchall_0\n\n"
+            "    return-wide p3\n\n"
+            "    :catchall_0\n"
+            "    move-exception v1\n\n"
+            "    :try_start_2\n"
+            "    monitor-exit v0\n"
+            "    :try_end_2\n"
+            "    .catchall {:try_start_2 .. :try_end_2} :catchall_0\n\n"
+            "    :try_start_3\n"
+            "    throw v1\n"
+            "    :try_end_3\n"
+            "    .catch Ljava/lang/Throwable; {:try_start_3 .. :try_end_3} :catch_0\n\n"
+            "    :catch_0\n"
+            "    return-wide p3\n"
+            ".end method\n"
+        )
+        oin.write_text(oin_src.rstrip() + oin_helpers, encoding="utf-8")
     replace_once(
-        decoded / "smali/oin.smali",
+        oin,
+        "    iget-object v6, p0, Loin;->h:Loio;\n\n"
+        "    iget-object v7, v3, Loil;->b:Lyyo;\n\n"
+        "    invoke-virtual {v7}, Lyyo;->g()Ljava/lang/Comparable;\n\n"
+        "    move-result-object v7\n\n"
+        "    check-cast v7, Ljava/lang/Long;\n\n"
+        "    invoke-virtual {v7}, Ljava/lang/Long;->longValue()J\n\n"
+        "    move-result-wide v7\n\n"
+        "    invoke-interface {v6, v5, v7, v8}, Loio;->e(Lwkk;J)Loip;",
+        "    iget-object v6, p0, Loin;->h:Loio;\n\n"
+        "    iget-object v7, v3, Loil;->b:Lyyo;\n\n"
+        "    invoke-virtual {v7}, Lyyo;->g()Ljava/lang/Comparable;\n\n"
+        "    move-result-object v7\n\n"
+        "    check-cast v7, Ljava/lang/Long;\n\n"
+        "    invoke-virtual {v7}, Ljava/lang/Long;->longValue()J\n\n"
+        "    move-result-wide v7\n\n"
+        "    invoke-static {p0, v7, v8}, Loin;->tomteClampAudioStartUs(Loin;J)J\n\n"
+        "    move-result-wide v7\n\n"
+        "    invoke-interface {v6, v5, v7, v8}, Loio;->e(Lwkk;J)Loip;",
+        ".method public final c()V",
+    )
+    replace_once(
+        oin,
         "    iget-object v5, v3, Loil;->i:Loip;\n\n"
         "    if-eqz v5, :cond_d\n\n"
         "    iget-boolean v6, v3, Loil;->e:Z\n\n"
-        "    if-eqz v6, :cond_c",
+        "    if-eqz v6, :cond_c\n\n"
+        "    iget-object v6, v3, Loil;->b:Lyyo;\n\n"
+        "    invoke-virtual {v6}, Lyyo;->h()Ljava/lang/Comparable;\n\n"
+        "    move-result-object v6\n\n"
+        "    check-cast v6, Ljava/lang/Long;\n\n"
+        "    invoke-virtual {v6}, Ljava/lang/Long;->longValue()J\n\n"
+        "    move-result-wide v6\n\n"
+        "    invoke-virtual {v5, v6, v7, v4}, Loip;->a(JZ)V",
         "    iget-object v5, v3, Loil;->i:Loip;\n\n"
         "    if-eqz v5, :cond_d\n\n"
         "    iget-boolean v6, v3, Loil;->e:Z\n\n"
@@ -261,7 +398,22 @@ def _patch_audio(decoded):
         f"    invoke-static {{}}, {MOTION_HELPER}->shouldKeepAudioForRegularShot()Z\n\n"
         "    move-result v6\n\n"
         "    if-eqz v6, :cond_c\n\n"
-        "    :tomte_oin_aud_close_end",
+        "    :tomte_oin_aud_close_end\n"
+        "    iget-object v6, v3, Loil;->b:Lyyo;\n\n"
+        "    invoke-virtual {v6}, Lyyo;->h()Ljava/lang/Comparable;\n\n"
+        "    move-result-object v6\n\n"
+        "    check-cast v6, Ljava/lang/Long;\n\n"
+        "    invoke-virtual {v6}, Ljava/lang/Long;->longValue()J\n\n"
+        "    move-result-wide v6\n\n"
+        "    iget-object v8, v3, Loil;->b:Lyyo;\n\n"
+        "    invoke-virtual {v8}, Lyyo;->g()Ljava/lang/Comparable;\n\n"
+        "    move-result-object v8\n\n"
+        "    check-cast v8, Ljava/lang/Long;\n\n"
+        "    invoke-virtual {v8}, Ljava/lang/Long;->longValue()J\n\n"
+        "    move-result-wide v8\n\n"
+        "    invoke-static {p0, v8, v9, v6, v7}, Loin;->tomteClampAudioEndUs(Loin;JJ)J\n\n"
+        "    move-result-wide v6\n\n"
+        "    invoke-virtual {v5, v6, v7, v4}, Loip;->a(JZ)V",
         ".method public final c()V",
     )
 
@@ -387,6 +539,16 @@ def _patch_length(decoded):
         "    move-result-wide v1",
         ".method public constructor <init>(",
     )
+    # Scale YUV/raw pre-shutter video ring buffer (stock 45 frames = ~1.5s @ 30fps) to match pre-shutter length.
+    replace_once(
+        decoded / "smali/oml.smali",
+        "    sget-object v4, Ltfc;->b:Ltfc;\n\n"
+        "    const/16 v5, 0x2d",
+        "    sget-object v4, Ltfc;->b:Ltfc;\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->getPreShutterFrames()I\n\n"
+        "    move-result v5",
+        ".method public final synthetic a()Ljava/lang/Object;",
+    )
 
 
 def _patch_rapid_shots(decoded):
@@ -463,8 +625,22 @@ def _patch_rapid_shots(decoded):
         ".method public final b()J",
     )
 
-    # 5. omz.f: bypass Lonh auto-trimming post-shutter, optionally allowing abrupt tilt/movement stop reasons
-    #    (ADAPTIVE_DISTANCE, MOTION_BLUR, ROTATION) when motion_photo_tilt_stop is enabled.
+    # 5. olq.onSensorChanged: feed accelerometer gz into TomteMotionPhotoHelper (zero extra SensorListeners).
+    olq = decoded / "smali/olq.smali"
+    sensor_call = f"{MOTION_HELPER}->onSensorEvent(Landroid/hardware/SensorEvent;)V"
+    if sensor_call not in olq.read_text(encoding="utf-8"):
+        replace_once(
+            olq,
+            "    .locals 3\n\n"
+            "    iget-boolean v0, p0, Lolq;->q:Z",
+            "    .locals 3\n\n"
+            f"    invoke-static {{p1}}, {sensor_call}\n\n"
+            "    iget-boolean v0, p0, Lolq;->q:Z",
+            ".method public final onSensorChanged(Landroid/hardware/SensorEvent;)V",
+        )
+
+    # 6. omz.f: bypass unsigned 2D Lonh auto-trimming post-shutter; when motion_photo_tilt_stop is enabled,
+    #    stop ONLY on directional downward tilt (preserves horizontal left-right pans & flat-lay shots).
     replace_once(
         omz,
         "    :cond_1\n"
@@ -476,29 +652,18 @@ def _patch_rapid_shots(decoded):
         f"    invoke-static {{}}, {MOTION_HELPER}->shouldStopOnTilt()Z\n\n"
         "    move-result v1\n\n"
         "    if-eqz v1, :tomte_f_skip_all\n\n"
-        "    goto :tomte_f_trim\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->isDownwardTiltDetected()Z\n\n"
+        "    move-result v1\n\n"
+        "    if-eqz v1, :tomte_f_skip_all\n\n"
+        "    sget-object p0, Lona;->c:Lona;\n\n"
+        "    invoke-static {p0}, Lymt;->j(Ljava/lang/Object;)Lymt;\n\n"
+        "    move-result-object p0\n\n"
+        "    goto :goto_0\n\n"
         "    :tomte_f_skip_all\n"
         "    sget-object p0, Lylm;->a:Lylm;\n\n"
         "    goto :goto_0\n\n"
         "    :tomte_f_trim\n"
         "    iget-object p0, p0, Lomz;->m:Ljava/util/List;",
-        ".method private final f(Lqsz;)Lymt;",
-    )
-    replace_once(
-        omz,
-        "    check-cast v1, Lonh;\n\n"
-        "    invoke-interface {v1, p1, v0}, Lonh;->b(Lqsz;Lqsz;)Z",
-        "    check-cast v1, Lonh;\n\n"
-        f"    invoke-static {{}}, {MOTION_HELPER}->shouldDisableAutoTrim()Z\n\n"
-        "    move-result v2\n\n"
-        "    if-eqz v2, :tomte_f_eval_reason\n\n"
-        "    invoke-interface {v1}, Lonh;->a()Lona;\n\n"
-        "    move-result-object v2\n\n"
-        f"    invoke-static {{v2}}, {MOTION_HELPER}->isTiltStopReason(Ljava/lang/Object;)Z\n\n"
-        "    move-result v2\n\n"
-        "    if-eqz v2, :cond_2\n\n"
-        "    :tomte_f_eval_reason\n"
-        "    invoke-interface {v1, p1, v0}, Lonh;->b(Lqsz;Lqsz;)Z",
         ".method private final f(Lqsz;)Lymt;",
     )
 
@@ -1072,7 +1237,7 @@ def patch_camera_extras(decoded):
     """Apply v1.3.0 extras: brightness offset mode, disable face brightening, extra HDR+ denoise, video AudioSource."""
     decoded = Path(decoded)
 
-    # 1. Brightness exposure offset mode (smali_classes2/qdi.smali: skip AE lock when dragging Brightness slider).
+    # 1. Brightness exposure offset mode (qdi.smali + rxu.smali: skip AE lock when dragging Brightness slider).
     qdi = decoded / "smali_classes2/qdi.smali"
     qdi_call = f"{EXTRAS_HELPER}->isBrightnessOffsetModeEnabled()Z"
     if qdi_call not in qdi.read_text(encoding="utf-8"):
@@ -1088,6 +1253,23 @@ def patch_camera_extras(decoded):
             "    return-void\n\n"
             "    :tomte_qdi_stock\n"
             "    iget-object v0, p0, Lqdi;->a:Ljhz;",
+            ".method public final a(Z)V",
+        )
+
+    rxu = decoded / "smali_classes2/rxu.smali"
+    if qdi_call not in rxu.read_text(encoding="utf-8"):
+        replace_once(
+            rxu,
+            "    .locals 4\n\n"
+            "    iget-object v0, p0, Lrxu;->b:Lrxw;",
+            "    .locals 4\n\n"
+            "    if-eqz p1, :tomte_rxu_stock\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :tomte_rxu_stock\n\n"
+            "    return-void\n\n"
+            "    :tomte_rxu_stock\n"
+            "    iget-object v0, p0, Lrxu;->b:Lrxw;",
             ".method public final a(Z)V",
         )
 

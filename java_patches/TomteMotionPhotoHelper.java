@@ -1,5 +1,7 @@
 package com.google.android.patch.cameralooks;
 
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
 import android.hardware.camera2.CaptureRequest;
 import android.util.Log;
 import android.util.Size;
@@ -37,12 +39,18 @@ public final class TomteMotionPhotoHelper {
     private static final long DEFAULT_POST_NS = 1_500_000_000L;
     private static final long DEFAULT_TOTAL_MAX_US = 3_000_000L;
     private static final long STOCK_AUDIO_GRACE_US = 66_666L;
-    private static final long ACTIVE_AUDIO_GRACE_US = 200_000L;
+    private static final long ACTIVE_AUDIO_GRACE_US = 66_666L;
     private static final long LONGSHOT_AUDIO_GRACE_US = 666_666L;
+    private static final int DEFAULT_PRE_FRAMES = 45;
+    private static final int MAX_PRE_FRAMES = 96;
 
     private static volatile String sSessionId;
     private static final WeakHashMap<Object, String> sShotSessionIds = new WeakHashMap<>();
     private static volatile WeakReference<Object> sActiveSamplerRef;
+    private static volatile boolean sHasAccel;
+    private static volatile float sCurrentGz;
+    private static volatile boolean sHasShutterGz;
+    private static volatile float sShutterGz;
 
     private TomteMotionPhotoHelper() {
     }
@@ -327,6 +335,25 @@ public final class TomteMotionPhotoHelper {
         return Math.max(DEFAULT_TOTAL_MAX_US, total);
     }
 
+    public static int getPreShutterFrames() {
+        try {
+            if (!TomteInitHelper.isPatchEnabled(PATCH_LENGTH)) {
+                return DEFAULT_PRE_FRAMES;
+            }
+            long preUs = getPreShutterUs();
+            if (preUs <= DEFAULT_PRE_US) {
+                return DEFAULT_PRE_FRAMES;
+            }
+            int frames = (int) ((preUs * 30L) / 1_000_000L);
+            if (frames < DEFAULT_PRE_FRAMES) {
+                return DEFAULT_PRE_FRAMES;
+            }
+            return Math.min(frames, MAX_PRE_FRAMES);
+        } catch (Throwable ignored) {
+            return DEFAULT_PRE_FRAMES;
+        }
+    }
+
     public static boolean shouldDisableAutoTrim() {
         try {
             if (isRapidRetentionEnabled()) {
@@ -447,6 +474,35 @@ public final class TomteMotionPhotoHelper {
         return "ADAPTIVE_DISTANCE".equals(name)
                 || "MOTION_BLUR".equals(name)
                 || "ROTATION".equals(name);
+    }
+
+    public static void onSensorEvent(SensorEvent event) {
+        if (event == null || event.sensor == null || event.values == null || event.values.length < 3) {
+            return;
+        }
+        try {
+            if (event.sensor.getType() != Sensor.TYPE_ACCELEROMETER) {
+                return;
+            }
+            float gz = event.values[2];
+            if (Float.isNaN(gz) || Float.isInfinite(gz)) {
+                return;
+            }
+            sCurrentGz = sHasAccel ? (sCurrentGz * 0.7f + gz * 0.3f) : gz;
+            sHasAccel = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void onShutterTiltBaseline() {
+        sShutterGz = sCurrentGz;
+        sHasShutterGz = sHasAccel;
+    }
+
+    public static boolean isDownwardTiltDetected() {
+        return sHasAccel && sHasShutterGz
+                && sCurrentGz > 4.5f
+                && (sCurrentGz - sShutterGz) > 2.5f;
     }
 
     // ---- Continuous Playback XMP Metadata ----
