@@ -2,7 +2,7 @@
 
 # Pixel Camera: Looks, Creator Suite & Pro Mod (Morphe)
 
-**Modular Pixel Camera `11.3.038.1025013078.20` Morphe patch bundle (`v1.3.0`, 29 independent toggles) with native English & Russian localization for Pixel 6 through Pixel 10.**
+**Modular Pixel Camera `11.3.038.1025013078.20` Morphe patch bundle (`v1.3.1`, 29 independent toggles) with native English & Russian localization for Pixel 6 through Pixel 10.**
 
 *Fork of [Akshayykadam/Pixel-Camera](https://github.com/Akshayykadam/Pixel-Camera) extended with modular per-feature Morphe toggles, Motion Photo Suite, AE/AF/WB Quick Access locks, RAW preview stripping, Japanese SKU shutter sound unlock, selfie video mirroring, and additional Pro photo/video controls.*
 <br />
@@ -12,8 +12,8 @@
   <a href="https://morphe.software/add-source?github=Numerok/Pixel-Camera">
     <img src="assets/badges/add-to-morphe.svg" alt="1-Click Add to Morphe Manager" height="54">
   </a>
-  <a href="https://github.com/Numerok/Pixel-Camera/releases/download/1.3.0/morphe-patches-pixelcamera-1.3.0.mpp">
-    <img src="assets/badges/download-mpp-github.svg" alt="Download Morphe Patch v1.3.0 (.mpp) from GitHub Release" height="54">
+  <a href="https://github.com/Numerok/Pixel-Camera/releases/download/1.3.1/morphe-patches-pixelcamera-1.3.1.mpp">
+    <img src="assets/badges/download-mpp-github.svg" alt="Download Morphe Patch v1.3.1 (.mpp) from GitHub Release" height="54">
   </a>
   <a href="https://www.apkmirror.com/apk/google-inc/camera/pixel-camera-11-3-038-1025013078-20-release/">
     <img src="assets/badges/base-apk-apkmirror.svg" alt="Download Base Pixel Camera 11.3 APKM from APKMirror" height="54">
@@ -34,7 +34,7 @@ This repository provides **comprehensive reverse-engineering research**, **devic
 
 ---
 
-## Fork Additions (`v1.1.7` – `v1.3.0`)
+## Fork Additions (`v1.1.7` – `v1.3.1`)
 
 Every feature in this fork is exposed as an **independent toggle in Morphe Manager** (**29 modular toggles total**) with native English (`res/values`) and Russian (`res/values-ru`) localization:
 
@@ -49,9 +49,10 @@ Every feature in this fork is exposed as an **independent toggle in Morphe Manag
 | **Video Audio Source Selector** | 5-way selector in Advanced video settings: **Camera default**, **Unprocessed (raw mic)**, **Camcorder**, **Standard mic**, and **Voice recognition**. |
 | **Remove RAW Embedded Preview** | In-app toggle stripping the embedded `IFD0` JPEG preview from saved DNGs (promoting 16-bit Bayer `SubIFD0` to `IFD0` with all offsets & color profiles intact) so Google Photos decodes the actual RAW without root. |
 | **Allow Disabling Shutter Sound** | Unlocks the stock **Camera sounds** switch in Settings on Japanese and regional-locked Pixel SKUs. |
+| **Deferred Settings Restart** | Tuning dropdowns no longer kick you out of Settings immediately — changes queue with a one-time localized toast and restart the camera cleanly once when leaving Settings. |
 
 <details>
-<summary><b>Click to view all 29 modular Morphe toggles (v1.3.0)</b></summary>
+<summary><b>Click to view all 29 modular Morphe toggles (v1.3.1)</b></summary>
 
 1. `Add option to save selfie videos as previewed`
 2. `Unlock Camera Looks and custom 3D LUTs`
@@ -190,9 +191,9 @@ Tested on physical hardware and verified through Dalvik bytecode and native bina
 
 | Asset | Version | Target Audience | Root Required? | Recommended For | Direct Download Links |
 | :--- | :---: | :--- | :---: | :--- | :---: |
-| **Pixel Camera Morphe Patch (`.mpp`)** | **`v1.3.0`** | All Pixel 6 → 10 users | ❌ **NO** | 1-click on-device patching via Morphe Manager (**29 modular toggles**) | [<img src="assets/badges/add-to-morphe.svg" alt="Add to Morphe" height="40">](https://morphe.software/add-source?github=Numerok/Pixel-Camera) [<img src="assets/badges/download-mpp-github.svg" alt="GitHub Release .mpp" height="40">](https://github.com/Numerok/Pixel-Camera/releases/download/1.3.0/morphe-patches-pixelcamera-1.3.0.mpp) |
+| **Pixel Camera Morphe Patch (`.mpp`)** | **`v1.3.1`** | All Pixel 6 → 10 users | ❌ **NO** | 1-click on-device patching via Morphe Manager (**29 modular toggles**) | [<img src="assets/badges/add-to-morphe.svg" alt="Add to Morphe" height="40">](https://morphe.software/add-source?github=Numerok/Pixel-Camera) [<img src="assets/badges/download-mpp-github.svg" alt="GitHub Release .mpp" height="40">](https://github.com/Numerok/Pixel-Camera/releases/download/1.3.1/morphe-patches-pixelcamera-1.3.1.mpp) |
 | **Stock Base Pixel Camera APKM** | **`11.3.038`** | All users | ❌ **NO** | Official unmodified stock APKM required for Morphe patching | [<img src="assets/badges/base-apk-apkmirror.svg" alt="Base APKM 11.3" height="40">](https://www.apkmirror.com/apk/google-inc/camera/pixel-camera-11-3-038-1025013078-20-release/) |
-| **Patch Source & Releases** | **`v1.3.0`** | Developers & Modders | ❌ **NO** | Inspect bytecode hooks, Java helpers, & release changelogs | [All Releases](https://github.com/Numerok/Pixel-Camera/releases) · [View Source](morphe-patches/parity/) |
+| **Patch Source & Releases** | **`v1.3.1`** | Developers & Modders | ❌ **NO** | Inspect bytecode hooks, Java helpers, & release changelogs | [All Releases](https://github.com/Numerok/Pixel-Camera/releases) · [View Source](morphe-patches/parity/) |
 
 ---
 
@@ -205,7 +206,7 @@ Patch the official stock Google Camera `11.3.038.1025013078.20` APKM directly on
 1. **Install Morphe Manager**: Download the latest release from [morphe.software](https://morphe.software) or GitHub.
 2. **Add Patch Source**:
    * **1-Click**: Tap [Add to Morphe Manager](https://morphe.software/add-source?github=Numerok/Pixel-Camera) on your phone.
-   * **Or Direct Download**: Download [morphe-patches-pixelcamera-1.3.0.mpp](https://github.com/Numerok/Pixel-Camera/releases/download/1.3.0/morphe-patches-pixelcamera-1.3.0.mpp) from [GitHub Releases](https://github.com/Numerok/Pixel-Camera/releases).
+   * **Or Direct Download**: Download [morphe-patches-pixelcamera-1.3.1.mpp](https://github.com/Numerok/Pixel-Camera/releases/download/1.3.1/morphe-patches-pixelcamera-1.3.1.mpp) from [GitHub Releases](https://github.com/Numerok/Pixel-Camera/releases).
 3. **Get Base Google Camera**:
    * Download [Pixel Camera 11.3.038.1025013078.20](https://www.apkmirror.com/apk/google-inc/camera/pixel-camera-11-3-038-1025013078-20-release/) (`.apkm` bundle) from APKMirror.
 4. **Patch & Install**:
@@ -227,7 +228,7 @@ Patch the official stock Google Camera `11.3.038.1025013078.20` APKM directly on
 ### Method 2: On Your Computer (Morphe Desktop / CLI)
 
 1. Download **Morphe Desktop** from [morphe.software](https://morphe.software).
-2. Download [morphe-patches-pixelcamera-1.3.0.mpp](https://github.com/Numerok/Pixel-Camera/releases/download/1.3.0/morphe-patches-pixelcamera-1.3.0.mpp) from [GitHub Releases](https://github.com/Numerok/Pixel-Camera/releases).
+2. Download [morphe-patches-pixelcamera-1.3.1.mpp](https://github.com/Numerok/Pixel-Camera/releases/download/1.3.1/morphe-patches-pixelcamera-1.3.1.mpp) from [GitHub Releases](https://github.com/Numerok/Pixel-Camera/releases).
 3. Download the base [Pixel Camera 11.3.038 APKM](https://www.apkmirror.com/apk/google-inc/camera/pixel-camera-11-3-038-1025013078-20-release/) from APKMirror.
 4. Drop the APKM into Morphe Desktop, choose your toggles, and apply the patch package.
 5. Install the resulting signed APK to your phone via ADB:
@@ -276,7 +277,7 @@ Patch-Pixel-Camera/
 ├── .gitignore                           # Excludes multi-GB APKs, decompiled trees, & secrets
 ├── .github/workflows/                   # Automated CI workflows (Morphe .mpp builder)
 ├── build_and_patch_pixelcamera.py       # Standalone automated build, smali patching & signing script
-├── morphe-patches-pixelcamera-1.3.0.mpp  # Compiled v1.3.0 Morphe patch bundle (29 modular toggles)
+├── morphe-patches-pixelcamera-1.3.1.mpp  # Compiled v1.3.1 Morphe patch bundle (29 modular toggles)
 ├── java_patches/                         # Java source helpers (TomteVideoMirrorRelay, TomteMotionPhotoHelper, TomteDngHelper, Tomte3aLockHelper, TomteCameraExtrasHelper)
 ├── assets/badges/                       # Custom SVG download badge buttons
 ├── patches-bundle.json                  # Morphe Manager custom source release metadata

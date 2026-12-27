@@ -350,6 +350,7 @@ SETTINGS_STRINGS = (
     ),
     ("tomte_cat_about", "About", "О приложении"),
     ("tomte_pref_about_version_fmt", "version %1$s (v%2$s)", "версия %1$s (v%2$s)"),
+    ("tomte_restart_on_exit_toast", "Changes will apply when leaving Settings", "Изменения применятся при выходе из настроек"),
     ("tomte_cat_motion_photo", "Motion Photo settings", "Настройки живых фото"),
     ("tomte_pref_mp_audio_title", "Record audio", "Запись звука"),
     (
@@ -761,6 +762,14 @@ def patch_settings(decoded, stock_version, patch_version):
         "    return-void",
         ".method protected final onResume()V",
     )
+    replace_once(
+        settings_act,
+        "    invoke-super {p0}, Lhll;->onPause()V\n\n    return-void",
+        "    invoke-super {p0}, Lhll;->onPause()V\n\n"
+        f"    invoke-static {{p0}}, {SETTINGS}->applyPendingRestart(Landroid/app/Activity;)V\n\n"
+        "    return-void",
+        ".method protected final onPause()V",
+    )
 
     pref_store = decoded / "smali/rgx.smali"
     replace_once(
@@ -811,6 +820,8 @@ def patch_settings(decoded, stock_version, patch_version):
     prefs = f""".class public final {SETTINGS}
 .super Ljava/lang/Object;
 
+.field private static sPendingRestart:Z
+
 .method public static restartForTuning({PREF})V
     .locals 3
     iget-object v0, p0, {PREF}->r:{STRING}
@@ -818,15 +829,52 @@ def patch_settings(decoded, stock_version, patch_version):
     return-void
 
     :restart
+    sget-boolean v0, {SETTINGS}->sPendingRestart:Z
+    if-nez v0, :done
+    const/4 v0, 0x1
+    sput-boolean v0, {SETTINGS}->sPendingRestart:Z
+    :try_start_0
     iget-object v0, p0, {PREF}->j:{CTX}
-    invoke-virtual {{v0}}, {CTX}->getPackageName(){STRING}
+    if-eqz v0, :done
+    const-string v1, "tomte_restart_on_exit_toast"
+    const-string v2, "Changes will apply when leaving Settings"
+    invoke-static {{v0, v1, v2}}, {SETTINGS}->str({CTX}{STRING}{STRING}){STRING}
     move-result-object v1
-    const-string v2, "com.android.camera.CameraLauncher"
-    new-instance p0, Landroid/content/ComponentName;
-    invoke-direct {{p0, v1, v2}}, Landroid/content/ComponentName;-><init>({STRING}{STRING})V
-    invoke-static {{p0}}, Landroid/content/Intent;->makeRestartActivityTask(Landroid/content/ComponentName;)Landroid/content/Intent;
-    move-result-object v1
-    invoke-virtual {{v0, v1}}, {CTX}->startActivity(Landroid/content/Intent;)V
+    const/4 v2, 0x0
+    invoke-static {{v0, v1, v2}}, Landroid/widget/Toast;->makeText({CTX}{TEXT}I)Landroid/widget/Toast;
+    move-result-object v0
+    if-eqz v0, :done
+    invoke-virtual {{v0}}, Landroid/widget/Toast;->show()V
+    :try_end_0
+    .catch Ljava/lang/Throwable; {{:try_start_0 .. :try_end_0}} :catch_0
+    :catch_0
+    :done
+    return-void
+.end method
+
+.method public static applyPendingRestart(Landroid/app/Activity;)V
+    .locals 3
+    sget-boolean v0, {SETTINGS}->sPendingRestart:Z
+    if-eqz v0, :done
+    if-eqz p0, :done
+    invoke-virtual {{p0}}, Landroid/app/Activity;->isFinishing()Z
+    move-result v0
+    if-eqz v0, :done
+    const/4 v0, 0x0
+    sput-boolean v0, {SETTINGS}->sPendingRestart:Z
+    :try_start_0
+    invoke-virtual {{p0}}, {CTX}->getPackageName(){STRING}
+    move-result-object v0
+    const-string v1, "com.android.camera.CameraLauncher"
+    new-instance v2, Landroid/content/ComponentName;
+    invoke-direct {{v2, v0, v1}}, Landroid/content/ComponentName;-><init>({STRING}{STRING})V
+    invoke-static {{v2}}, Landroid/content/Intent;->makeRestartActivityTask(Landroid/content/ComponentName;)Landroid/content/Intent;
+    move-result-object v0
+    invoke-virtual {{p0, v0}}, Landroid/app/Activity;->startActivity(Landroid/content/Intent;)V
+    :try_end_0
+    .catch Ljava/lang/Throwable; {{:try_start_0 .. :try_end_0}} :catch_0
+    :catch_0
+    :done
     return-void
 .end method
 
