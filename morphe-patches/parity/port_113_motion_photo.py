@@ -1,4 +1,4 @@
-"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.2.6) bytecode hooks + shutter sound + RAW preview strip + 3A locks.
+"""Apply the Pixel Camera 11.3 Motion Photo Suite (v1.3.0) bytecode hooks + shutter sound + RAW preview strip + 3A locks + extras.
 
 All 6 features are independently gated via TomteInitHelper.isPatchEnabled(key):
   - motion_photo_audio
@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 MOTION_HELPER = f"L{HELPER_PACKAGE}/TomteMotionPhotoHelper;"
 DNG_HELPER = f"L{HELPER_PACKAGE}/TomteDngHelper;"
 LOCK_3A_HELPER = f"L{HELPER_PACKAGE}/Tomte3aLockHelper;"
+EXTRAS_HELPER = f"L{HELPER_PACKAGE}/TomteCameraExtrasHelper;"
 
 MOTION_PHOTO_FLAG_ROUTES = (
     ("camera.mts_4k", "motion_photo_quality", f"{MOTION_HELPER}->is4kEnabled()Z"),
@@ -35,6 +36,9 @@ MOTION_PHOTO_CLASSES2_RELOCATE = (
     "qul.smali",
     "qva.smali",
     "qve.smali",
+    "qdi.smali",
+    "myq.smali",
+    "ngi.smali",
 )
 
 
@@ -75,6 +79,12 @@ def build_motion_photo_flag_checks():
         "    move-result v0\n\n"
         "    return v0\n\n"
         "    :tomte_mp_flag_done\n"
+        f"    invoke-static {{v0}}, {EXTRAS_HELPER}->isExtraHdrBlockedFlag(Ljava/lang/String;)Z\n\n"
+        "    move-result v1\n\n"
+        "    if-eqz v1, :tomte_extras_flag_done\n\n"
+        "    const/4 v0, 0x0\n\n"
+        "    return v0\n\n"
+        "    :tomte_extras_flag_done\n"
     )
 
 
@@ -125,6 +135,7 @@ def _install_helper(decoded):
     copyfile(HERE / "motion_photo_113.smali", helper_dir / "TomteMotionPhotoHelper.smali")
     copyfile(HERE / "dng_preview_113.smali", helper_dir / "TomteDngHelper.smali")
     copyfile(HERE / "lock_3a_113.smali", helper_dir / "Tomte3aLockHelper.smali")
+    copyfile(HERE / "camera_extras_113.smali", helper_dir / "TomteCameraExtrasHelper.smali")
 
 
 def _patch_audio(decoded):
@@ -452,7 +463,8 @@ def _patch_rapid_shots(decoded):
         ".method public final b()J",
     )
 
-    # 5. omz.f: bypass Lonh auto-trimming loop post-shutter when custom length or rapid-shot retention is active.
+    # 5. omz.f: bypass Lonh auto-trimming post-shutter, optionally allowing abrupt tilt/movement stop reasons
+    #    (ADAPTIVE_DISTANCE, MOTION_BLUR, ROTATION) when motion_photo_tilt_stop is enabled.
     replace_once(
         omz,
         "    :cond_1\n"
@@ -461,10 +473,32 @@ def _patch_rapid_shots(decoded):
         f"    invoke-static {{}}, {MOTION_HELPER}->shouldDisableAutoTrim()Z\n\n"
         "    move-result v1\n\n"
         "    if-eqz v1, :tomte_f_trim\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->shouldStopOnTilt()Z\n\n"
+        "    move-result v1\n\n"
+        "    if-eqz v1, :tomte_f_skip_all\n\n"
+        "    goto :tomte_f_trim\n\n"
+        "    :tomte_f_skip_all\n"
         "    sget-object p0, Lylm;->a:Lylm;\n\n"
         "    goto :goto_0\n\n"
         "    :tomte_f_trim\n"
         "    iget-object p0, p0, Lomz;->m:Ljava/util/List;",
+        ".method private final f(Lqsz;)Lymt;",
+    )
+    replace_once(
+        omz,
+        "    check-cast v1, Lonh;\n\n"
+        "    invoke-interface {v1, p1, v0}, Lonh;->b(Lqsz;Lqsz;)Z",
+        "    check-cast v1, Lonh;\n\n"
+        f"    invoke-static {{}}, {MOTION_HELPER}->shouldDisableAutoTrim()Z\n\n"
+        "    move-result v2\n\n"
+        "    if-eqz v2, :tomte_f_eval_reason\n\n"
+        "    invoke-interface {v1}, Lonh;->a()Lona;\n\n"
+        "    move-result-object v2\n\n"
+        f"    invoke-static {{v2}}, {MOTION_HELPER}->isTiltStopReason(Ljava/lang/Object;)Z\n\n"
+        "    move-result v2\n\n"
+        "    if-eqz v2, :cond_2\n\n"
+        "    :tomte_f_eval_reason\n"
+        "    invoke-interface {v1, p1, v0}, Lonh;->b(Lqsz;Lqsz;)Z",
         ".method private final f(Lqsz;)Lymt;",
     )
 
@@ -744,7 +778,59 @@ def patch_3a_locks(decoded):
         )
     # Trigger UI attach/refresh + direct slot reporting whenever Lqul.g() resolves left/right rails.
     qul_slot_helper = (
-        "\n\n.method private static tomteReportAssignedSlot(Ljava/util/List;Ljava/util/List;)V\n"
+        "\n\n.method private tomteInjectVideo3aForSide(Ljava/util/List;Z)Ljava/util/List;\n"
+        "    .locals 5\n\n"
+        f"    invoke-static {{}}, {LOCK_3A_HELPER}->isPatchEnabled()Z\n\n"
+        "    move-result v0\n\n"
+        "    if-nez v0, :chk_present\n\n"
+        "    return-object p1\n\n"
+        "    :chk_present\n"
+        "    sget-object v0, Locx;->g:Locx;\n\n"
+        "    if-eqz p1, :mk_list\n\n"
+        "    invoke-interface {p1, v0}, Ljava/util/List;->contains(Ljava/lang/Object;)Z\n\n"
+        "    move-result v1\n\n"
+        "    if-eqz v1, :mk_list\n\n"
+        "    return-object p1\n\n"
+        "    :mk_list\n"
+        "    if-eqz p2, :left_keys\n\n"
+        "    sget-object v1, Lrgo;->bI:Lrhe;\n\n"
+        "    sget-object v2, Lrgo;->bJ:Lrhe;\n\n"
+        "    goto :read_slots\n\n"
+        "    :left_keys\n"
+        "    sget-object v1, Lrgo;->bG:Lrhe;\n\n"
+        "    sget-object v2, Lrgo;->bH:Lrhe;\n\n"
+        "    :read_slots\n"
+        "    invoke-direct {p0, v1}, Lqul;->j(Lrhe;)Locx;\n\n"
+        "    move-result-object v1\n\n"
+        "    const/4 v3, -0x1\n\n"
+        "    if-ne v1, v0, :chk_slot2\n\n"
+        "    const/4 v3, 0x0\n\n"
+        "    goto :do_insert\n\n"
+        "    :chk_slot2\n"
+        "    invoke-direct {p0, v2}, Lqul;->j(Lrhe;)Locx;\n\n"
+        "    move-result-object v2\n\n"
+        "    if-ne v2, v0, :do_insert\n\n"
+        "    const/4 v3, 0x1\n\n"
+        "    :do_insert\n"
+        "    if-gez v3, :copy_and_add\n\n"
+        "    return-object p1\n\n"
+        "    :copy_and_add\n"
+        "    new-instance v4, Ljava/util/ArrayList;\n\n"
+        "    if-eqz p1, :empty_list\n\n"
+        "    invoke-direct {v4, p1}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V\n\n"
+        "    goto :insert_idx\n\n"
+        "    :empty_list\n"
+        "    invoke-direct {v4}, Ljava/util/ArrayList;-><init>()V\n\n"
+        "    :insert_idx\n"
+        "    invoke-interface {v4}, Ljava/util/List;->size()I\n\n"
+        "    move-result v1\n\n"
+        "    if-le v3, v1, :idx_ok\n\n"
+        "    move v3, v1\n\n"
+        "    :idx_ok\n"
+        "    invoke-interface {v4, v3, v0}, Ljava/util/List;->add(ILjava/lang/Object;)V\n\n"
+        "    return-object v4\n"
+        ".end method\n\n"
+        ".method private static tomteReportAssignedSlot(Ljava/util/List;Ljava/util/List;)V\n"
         "    .locals 4\n\n"
         "    sget-object v0, Locx;->g:Locx;\n\n"
         "    const/4 v1, -0x1\n\n"
@@ -775,6 +861,10 @@ def patch_3a_locks(decoded):
             "    :goto_0\n"
             "    iget-object v5, p0, Lqul;->k:Laejh;",
             "    :goto_0\n"
+            "    invoke-direct {p0, v2, v4}, Lqul;->tomteInjectVideo3aForSide(Ljava/util/List;Z)Ljava/util/List;\n\n"
+            "    move-result-object v2\n\n"
+            "    invoke-direct {p0, v0, v3}, Lqul;->tomteInjectVideo3aForSide(Ljava/util/List;Z)Ljava/util/List;\n\n"
+            "    move-result-object v0\n\n"
             "    invoke-static {v2, v0}, Lqul;->tomteReportAssignedSlot(Ljava/util/List;Ljava/util/List;)V\n\n"
             "    iget-object v5, p0, Lqul;->k:Laejh;",
             ".method public final g(J)V",
@@ -961,8 +1051,158 @@ def patch_3a_locks(decoded):
         )
 
 
+    # 11. smali/qgv.smali: keep manual Focus slider working smoothly while AF is locked.
+    qgv = decoded / "smali/qgv.smali"
+    focus_call = f"{LOCK_3A_HELPER}->onManualFocusChanged(F)V"
+    if focus_call not in qgv.read_text(encoding="utf-8"):
+        replace_once(
+            qgv,
+            "    :cond_8\n"
+            "    iget p0, p1, Lqhg;->b:F\n\n"
+            "    sget-object p1, Landroid/hardware/camera2/CaptureRequest;->LENS_FOCUS_DISTANCE:Landroid/hardware/camera2/CaptureRequest$Key;",
+            "    :cond_8\n"
+            "    iget p0, p1, Lqhg;->b:F\n\n"
+            f"    invoke-static {{p0}}, {focus_call}\n\n"
+            "    sget-object p1, Landroid/hardware/camera2/CaptureRequest;->LENS_FOCUS_DISTANCE:Landroid/hardware/camera2/CaptureRequest$Key;",
+            ".method public final apply(Ljava/lang/Object;)Ljava/lang/Object;",
+        )
+
+
+def patch_camera_extras(decoded):
+    """Apply v1.3.0 extras: brightness offset mode, disable face brightening, extra HDR+ denoise, video AudioSource."""
+    decoded = Path(decoded)
+
+    # 1. Brightness exposure offset mode (smali_classes2/qdi.smali: skip AE lock when dragging Brightness slider).
+    qdi = decoded / "smali_classes2/qdi.smali"
+    qdi_call = f"{EXTRAS_HELPER}->isBrightnessOffsetModeEnabled()Z"
+    if qdi_call not in qdi.read_text(encoding="utf-8"):
+        replace_once(
+            qdi,
+            "    .locals 2\n\n"
+            "    iget-object v0, p0, Lqdi;->a:Ljhz;",
+            "    .locals 2\n\n"
+            "    if-eqz p1, :tomte_qdi_stock\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :tomte_qdi_stock\n\n"
+            "    return-void\n\n"
+            "    :tomte_qdi_stock\n"
+            "    iget-object v0, p0, Lqdi;->a:Ljhz;",
+            ".method public final a(Z)V",
+        )
+
+    # 3. Disable automatic face brightening (HDR+ AeShotParams + PortraitRequest).
+    aais = decoded / "smali/aais.smali"
+    fb_float_call = f"{EXTRAS_HELPER}->overrideFaceBrighteningFloat(F)F"
+    if fb_float_call not in aais.read_text(encoding="utf-8"):
+        replace_once(
+            aais,
+            "    invoke-static {v11, v12, v1, v6}, Lcom/google/googlex/gcam/GcamModuleJNI;->AeShotParams_people_brightness_preference_set(JLcom/google/googlex/gcam/AeShotParams;F)V",
+            f"    invoke-static {{v6}}, {fb_float_call}\n\n"
+            "    move-result v6\n\n"
+            "    invoke-static {v11, v12, v1, v6}, Lcom/google/googlex/gcam/GcamModuleJNI;->AeShotParams_people_brightness_preference_set(JLcom/google/googlex/gcam/AeShotParams;F)V",
+            ".method public final C(Lvkq;Lcom/google/googlex/gcam/AeShotParams;Lvpd;FLandroid/util/Size;Z)V",
+        )
+
+    aes = decoded / "smali_classes3/com/google/googlex/gcam/AeShotParams.smali"
+    fb_bool_call = f"{EXTRAS_HELPER}->overrideFaceBrighteningBool(Z)Z"
+    if aes.exists() and fb_bool_call not in aes.read_text(encoding="utf-8"):
+        replace_once(
+            aes,
+            "    invoke-static {v0, v1, p0, p1}, Lcom/google/googlex/gcam/GcamModuleJNI;->AeShotParams_relighting_expected_set(JLcom/google/googlex/gcam/AeShotParams;Z)V",
+            f"    invoke-static {{p1}}, {fb_bool_call}\n\n"
+            "    move-result p1\n\n"
+            "    invoke-static {v0, v1, p0, p1}, Lcom/google/googlex/gcam/GcamModuleJNI;->AeShotParams_relighting_expected_set(JLcom/google/googlex/gcam/AeShotParams;Z)V",
+            ".method public final l(Z)V",
+        )
+
+    myq = decoded / "smali_classes2/myq.smali"
+    if fb_bool_call not in myq.read_text(encoding="utf-8"):
+        replace_once(
+            myq,
+            "    invoke-static {v9, v10, v15, v0}, Lcom/google/googlex/gcam/GcamModuleJNI;->PortraitRequest_enable_portrait_brightening_set(JLcom/google/googlex/gcam/PortraitRequest;Z)V",
+            f"    invoke-static {{v0}}, {fb_bool_call}\n\n"
+            "    move-result v0\n\n"
+            "    invoke-static {v9, v10, v15, v0}, Lcom/google/googlex/gcam/GcamModuleJNI;->PortraitRequest_enable_portrait_brightening_set(JLcom/google/googlex/gcam/PortraitRequest;Z)V",
+            ".method public final accept(Ljava/lang/Object;)V",
+        )
+
+    ngi = decoded / "smali_classes2/ngi.smali"
+    fb_int_call = f"{EXTRAS_HELPER}->overrideFaceBrighteningInt(I)I"
+    if fb_int_call not in ngi.read_text(encoding="utf-8"):
+        replace_once(
+            ngi,
+            "    invoke-static {v3, v4, v11, v7}, Lcom/google/googlex/gcam/GcamModuleJNI;->PortraitRequest_relighting_option_set(JLcom/google/googlex/gcam/PortraitRequest;I)V",
+            f"    invoke-static {{v7}}, {fb_int_call}\n\n"
+            "    move-result v7\n\n"
+            "    invoke-static {v3, v4, v11, v7}, Lcom/google/googlex/gcam/GcamModuleJNI;->PortraitRequest_relighting_option_set(JLcom/google/googlex/gcam/PortraitRequest;I)V",
+            ".method public final declared-synchronized close()V",
+        )
+
+    # 4. Extra HDR+ denoise / sharpening (PortraitRequest post-resample sharpening + ShotParams in TomteInitHelper).
+    hdr_sharp_call = f"{EXTRAS_HELPER}->overrideExtraHdrSharpness(F)F"
+    if hdr_sharp_call not in myq.read_text(encoding="utf-8"):
+        replace_once(
+            myq,
+            "    invoke-static {v1, v2, v15, v0}, Lcom/google/googlex/gcam/GcamModuleJNI;->PortraitRequest_post_resample_sharpening_set(JLcom/google/googlex/gcam/PortraitRequest;F)V",
+            f"    invoke-static {{v0}}, {hdr_sharp_call}\n\n"
+            "    move-result v0\n\n"
+            "    invoke-static {v1, v2, v15, v0}, Lcom/google/googlex/gcam/GcamModuleJNI;->PortraitRequest_post_resample_sharpening_set(JLcom/google/googlex/gcam/PortraitRequest;F)V",
+            ".method public final accept(Ljava/lang/Object;)V",
+        )
+
+    init_helper = decoded / "smali_classes3" / HELPER_PACKAGE / "TomteInitHelper.smali"
+    hdr_off_call = f"{EXTRAS_HELPER}->isExtraHdrDenoiseOffEnabled()Z"
+    if init_helper.exists() and hdr_off_call not in init_helper.read_text(encoding="utf-8"):
+        src = init_helper.read_text(encoding="utf-8")
+        sig = ".method public static applyPhotoNoiseReduction(Lcom/google/googlex/gcam/ShotParams;Luhf;)V"
+        if sig in src:
+            start = src.index(sig)
+            end = src.index(".end method", start)
+            body = src[start:end]
+            extra_shot_params = (
+                "    :cond_7\n"
+                "    if-eqz p0, :tomte_extra_hdr_ret\n\n"
+                f"    invoke-static {{}}, {hdr_off_call}\n\n"
+                "    move-result v0\n\n"
+                "    if-eqz v0, :tomte_extra_hdr_ret\n\n"
+                "    iget-wide v0, p0, Lcom/google/googlex/gcam/ShotParams;->a:J\n\n"
+                "    const-wide/16 v2, 0x0\n\n"
+                "    cmp-long v4, v0, v2\n\n"
+                "    if-eqz v4, :tomte_extra_hdr_ret\n\n"
+                "    const/4 v4, 0x0\n\n"
+                "    invoke-static {v0, v1, p0, v4}, Lcom/google/googlex/gcam/GcamModuleJNI;->ShotParams_shasta_enabled_set(JLcom/google/googlex/gcam/ShotParams;Z)V\n\n"
+                "    invoke-static {v0, v1, p0, v4}, Lcom/google/googlex/gcam/GcamModuleJNI;->ShotParams_shasta_force_set(JLcom/google/googlex/gcam/ShotParams;Z)V\n\n"
+                "    invoke-static {v0, v1, p0, v4}, Lcom/google/googlex/gcam/GcamModuleJNI;->ShotParams_motion_ef_enabled_set(JLcom/google/googlex/gcam/ShotParams;Z)V\n\n"
+                "    invoke-static {v0, v1, p0, v4}, Lcom/google/googlex/gcam/GcamModuleJNI;->ShotParams_downsample_by_2_before_merge_set(JLcom/google/googlex/gcam/ShotParams;Z)V\n\n"
+                "    invoke-static {v0, v1, p0, v4}, Lcom/google/googlex/gcam/GcamModuleJNI;->ShotParams_downsample1to2x_set(JLcom/google/googlex/gcam/ShotParams;Z)V\n\n"
+                "    invoke-static {v0, v1, p0, v4}, Lcom/google/googlex/gcam/GcamModuleJNI;->ShotParams_zoom_plus_enabled_set(JLcom/google/googlex/gcam/ShotParams;Z)V\n\n"
+                "    :tomte_extra_hdr_ret\n"
+                "    return-void\n"
+            )
+            anchor = "    :cond_7\n    return-void\n"
+            if body.count(anchor) == 1:
+                body = body.replace(anchor, extra_shot_params, 1)
+                init_helper.write_text(src[:start] + body + src[end:], encoding="utf-8")
+
+    # 6. Video AudioSource selector (smali/qxj.smali Lqxj.Z(ILuwx)Lymt;).
+    qxj = decoded / "smali/qxj.smali"
+    aud_call = f"{EXTRAS_HELPER}->overrideVideoAudioSource(I)I"
+    if aud_call not in qxj.read_text(encoding="utf-8"):
+        replace_once(
+            qxj,
+            "    add-int/lit8 v3, p0, -0x1\n\n"
+            "    const/4 v6, 0x2",
+            "    add-int/lit8 v3, p0, -0x1\n\n"
+            f"    invoke-static {{v3}}, {aud_call}\n\n"
+            "    move-result v3\n\n"
+            "    const/4 v6, 0x2",
+            ".method public static final Z(ILuwx;)Lymt;",
+        )
+
+
 def patch_motion_photo(decoded):
-    """Install TomteMotionPhotoHelper + TomteDngHelper + Tomte3aLockHelper and apply all hooks."""
+    """Install all helper classes and apply Motion Photo, shutter, DNG, 3A lock, and v1.3.0 extra hooks."""
     decoded = Path(decoded)
     _install_helper(decoded)
     _patch_audio(decoded)
@@ -974,6 +1214,7 @@ def patch_motion_photo(decoded):
     patch_shutter_sound(decoded)
     patch_raw_preview_strip(decoded)
     patch_3a_locks(decoded)
+    patch_camera_extras(decoded)
     # Wire ksv flag routes when patch_disabled_capture_features has already run.
     ksv = decoded / "smali_classes2/ksv.smali"
     if ksv.exists() and ":check_other_capture_flags" in ksv.read_text(encoding="utf-8"):

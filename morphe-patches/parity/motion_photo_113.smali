@@ -1451,6 +1451,92 @@
     return v0
 .end method
 
+.method public static shouldStopOnTilt()Z
+    .locals 2
+
+    :try_start_0
+    const-string v0, "motion_photo_tilt_stop"
+
+    invoke-static {v0}, Lcom/google/android/patch/cameralooks/TomteInitHelper;->isPatchEnabled(Ljava/lang/String;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_patch_on
+
+    const/4 v0, 0x0
+
+    return v0
+
+    :cond_patch_on
+    const-string v0, "pref_motion_photo_stop_on_tilt_key"
+
+    const/4 v1, 0x1
+
+    invoke-static {v0, v1}, Lcom/google/android/patch/cameralooks/TomteMotionPhotoHelper;->getBooleanPref(Ljava/lang/String;Z)Z
+
+    move-result v0
+
+    return v0
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+
+    :catch_0
+    const/4 v0, 0x0
+
+    return v0
+.end method
+
+.method public static isTiltStopReason(Ljava/lang/Object;)Z
+    .locals 2
+
+    instance-of v0, p0, Ljava/lang/Enum;
+
+    const/4 v1, 0x0
+
+    if-nez v0, :cond_enum
+
+    return v1
+
+    :cond_enum
+    check-cast p0, Ljava/lang/Enum;
+
+    invoke-virtual {p0}, Ljava/lang/Enum;->name()Ljava/lang/String;
+
+    move-result-object p0
+
+    const-string v0, "ADAPTIVE_DISTANCE"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_yes
+
+    const-string v0, "MOTION_BLUR"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_yes
+
+    const-string v0, "ROTATION"
+
+    invoke-virtual {v0, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_no
+
+    :cond_yes
+    const/4 v0, 0x1
+
+    return v0
+
+    :cond_no
+    return v1
+.end method
+
 .method public static declared-synchronized rotateSessionId()V
     .locals 2
 

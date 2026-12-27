@@ -318,6 +318,41 @@ val removeRawPreviewPatch = featureTogglePatch(
 @Suppress("unused")
 val manual3aLocksPatch = featureTogglePatch(
     name = "Add AE / AF / WB lock controls",
-    description = "Adds a combined AE / AF / WB Lock card to Quick Access Controls customization (with separate pill renderer), immediate 3A lock dispatch, and sync with the native tap+hold yellow lock circle.",
+    description = "Adds a combined AE / AF / WB Lock card to Quick Access Controls customization (Photo and Video modes), immediate 3A lock dispatch, manual focus slider compatibility, and sync with the native tap+hold yellow lock circle.",
     featureKey = "manual_3a_locks",
+)
+
+@Suppress("unused")
+val brightnessOffsetModePatch = featureTogglePatch(
+    name = "Add brightness exposure offset mode",
+    description = "Adds a toggle in Advanced settings so the Brightness slider acts as an adapting exposure offset instead of locking AE.",
+    featureKey = "brightness_offset_mode",
+)
+
+@Suppress("unused")
+val disableFaceBrighteningPatch = featureTogglePatch(
+    name = "Add option to disable face brightening",
+    description = "Adds a toggle in Advanced settings to turn off automatic HDR+ and Portrait face brightening while keeping face autofocus.",
+    featureKey = "disable_face_brightening",
+)
+
+@Suppress("unused")
+val extraHdrDenoisePatch = featureTogglePatch(
+    name = "Add extra HDR+ denoise & artifact reduction option",
+    description = "Adds a toggle in Advanced settings to disable extra HDR+ Shasta, Pecan v2, Motion EF, and generative zoom sharpening.",
+    featureKey = "extra_hdr_denoise",
+)
+
+@Suppress("unused")
+val motionPhotoTiltStopPatch = featureTogglePatch(
+    name = "Add Motion Photo tilt auto-stop option",
+    description = "Adds a toggle in Motion Photo settings to stop post-shutter recording early when tilting the camera downward or moving abruptly.",
+    featureKey = "motion_photo_tilt_stop",
+)
+
+@Suppress("unused")
+val videoAudioSourcePatch = featureTogglePatch(
+    name = "Add video audio source option",
+    description = "Adds a Video audio source selector (Unprocessed, Camcorder, Mic, Voice) in Advanced video settings.",
+    featureKey = "video_audio_source",
 )

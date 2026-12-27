@@ -48,6 +48,7 @@ RESTART_TUNING_KEYS = (
     "pref_motion_photo_pre_key",
     "pref_motion_photo_post_key",
     "pref_motion_photo_stab_key",
+    "pref_extra_hdr_raw_clean_key",
 )
 
 # Native Android string resources injected into res/values/strings.xml (default EN)
@@ -162,6 +163,61 @@ SETTINGS_STRINGS = (
         "Удаляет встроенное JPEG-превью из DNG, чтобы галерея декодировала сам RAW",
     ),
     ("tomte_qa_3a_lock_title", "AE / AF / WB Lock", "Блокировка AE / AF / WB"),
+    ("tomte_pref_brightness_offset_title", "Brightness exposure offset", "Яркость как смещение экспозиции"),
+    (
+        "tomte_pref_brightness_offset_desc",
+        "Keep auto-exposure adapting when adjusting the Brightness slider instead of locking AE",
+        "Сохранять адаптацию автоэкспозиции при сдвиге ползунка яркости вместо блокировки AE",
+    ),
+    ("tomte_pref_disable_face_bright_title", "Disable automatic face brightening", "Отключить осветление лиц"),
+    (
+        "tomte_pref_disable_face_bright_desc",
+        "Turns off Real Tone / HDR+ automatic face brightening while keeping face autofocus",
+        "Отключает автоматическое осветление лиц в HDR+ и Портрете, сохраняя автофокус по лицам",
+    ),
+    ("tomte_pref_extra_hdr_clean_title", "Disable extra HDR+ denoising & sharpening", "Отключить доп. шумодав и резкость HDR+"),
+    (
+        "tomte_pref_extra_hdr_clean_desc",
+        "Turns off remaining Shasta, Pecan v2, Motion EF, and generative zoom sharpening in HDR+ photos",
+        "Отключает Shasta, Pecan v2, Motion EF и генеративную резкость зума в HDR+ фото",
+    ),
+    ("tomte_pref_mp_tilt_stop_title", "Stop on abrupt tilt / movement", "Останавливать при наклоне камеры"),
+    (
+        "tomte_pref_mp_tilt_stop_desc",
+        "Stop Motion Photo post-shutter recording early when tilting the camera downward or moving abruptly",
+        "Останавливать запись Живого фото раньше при резком наклоне камеры вниз или движении",
+    ),
+    ("tomte_pref_video_audio_src_title", "Video audio source", "Источник звука видео"),
+    ("tomte_pref_video_audio_src_l0", "Camera default", "По умолчанию"),
+    ("tomte_pref_video_audio_src_l1", "Unprocessed (raw mic)", "Без обработки (Unprocessed)"),
+    ("tomte_pref_video_audio_src_l2", "Camcorder", "Видеокамера (Camcorder)"),
+    ("tomte_pref_video_audio_src_l3", "Standard mic", "Обычный микрофон"),
+    ("tomte_pref_video_audio_src_l4", "Voice recognition", "Распознавание речи"),
+    (
+        "tomte_pref_video_audio_src_d0",
+        "Use Pixel Camera’s default video audio source.",
+        "Использовать стандартный источник звука Pixel Camera.",
+    ),
+    (
+        "tomte_pref_video_audio_src_d1",
+        "Raw microphone audio without Android AGC or noise suppression (best for music/ambient).",
+        "Необработанный звук микрофона без АРУ и шумоподавления Android (лучше для музыки и окружения).",
+    ),
+    (
+        "tomte_pref_video_audio_src_d2",
+        "Tuned for video recording with camera-facing mic.",
+        "Микрофон, настроенный для видеосъёмки.",
+    ),
+    (
+        "tomte_pref_video_audio_src_d3",
+        "Standard primary microphone input.",
+        "Стандартный основной микрофон.",
+    ),
+    (
+        "tomte_pref_video_audio_src_d4",
+        "Voice-tuned microphone input.",
+        "Микрофон с оптимизацией для речи.",
+    ),
     ("tomte_cat_advanced_video", "Advanced video settings", "Расширенные настройки видео"),
     ("tomte_pref_video_sharp_title", "Video sharpness", "Резкость видео"),
     ("tomte_pref_video_sharp_l0", "Camera default", "По умолчанию"),
@@ -1006,6 +1062,14 @@ def patch_settings(decoded, stock_version, patch_version):
     invoke-static {{v0, v1}}, {SETTINGS}->migrateMotionPhotoStabPref(Landroid/content/SharedPreferences;{STRING})V
     const-string v1, "pref_motion_photo_rapid_key"
     invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
+    const-string v1, "pref_brightness_offset_mode_key"
+    invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
+    const-string v1, "pref_disable_face_brightening_key"
+    invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
+    const-string v1, "pref_extra_hdr_raw_clean_key"
+    invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
+    const-string v1, "pref_motion_photo_stop_on_tilt_key"
+    invoke-static {{v0, v1}}, {SETTINGS}->migrateBoolPref(Landroid/content/SharedPreferences;{STRING})V
     :done
     return-void
 .end method
@@ -1111,7 +1175,16 @@ def patch_settings(decoded, stock_version, patch_version):
     :skip_max_brightness
 """
     prefs += check_any_patch_jump(
-        ("camera_looks", "photo_quality", "zoom_10x", "raw_options", "remove_raw_preview"),
+        (
+            "camera_looks",
+            "photo_quality",
+            "zoom_10x",
+            "raw_options",
+            "remove_raw_preview",
+            "brightness_offset_mode",
+            "disable_face_brightening",
+            "extra_hdr_denoise",
+        ),
         "enter_advanced_photo",
         "skip_advanced_photo",
     )
@@ -1177,10 +1250,37 @@ def patch_settings(decoded, stock_version, patch_version):
         "raw",
         False,
     )
-    prefs += "    :skip_remove_raw_preview\n    :skip_advanced_photo\n"
+    prefs += "    :skip_remove_raw_preview\n"
+    prefs += check_patch_jump("brightness_offset_mode", "skip_brightness_offset")
+    prefs += add_switch(
+        "pref_brightness_offset_mode_key",
+        "tomte_pref_brightness_offset_title",
+        "tomte_pref_brightness_offset_desc",
+        "brightness",
+        False,
+    )
+    prefs += "    :skip_brightness_offset\n"
+    prefs += check_patch_jump("disable_face_brightening", "skip_disable_face_bright")
+    prefs += add_switch(
+        "pref_disable_face_brightening_key",
+        "tomte_pref_disable_face_bright_title",
+        "tomte_pref_disable_face_bright_desc",
+        "colors",
+        False,
+    )
+    prefs += "    :skip_disable_face_bright\n"
+    prefs += check_patch_jump("extra_hdr_denoise", "skip_extra_hdr_denoise")
+    prefs += add_switch(
+        "pref_extra_hdr_raw_clean_key",
+        "tomte_pref_extra_hdr_clean_title",
+        "tomte_pref_extra_hdr_clean_desc",
+        "texture",
+        False,
+    )
+    prefs += "    :skip_extra_hdr_denoise\n    :skip_advanced_photo\n"
 
     prefs += check_any_patch_jump(
-        ("video_tuning", "selfie_video_mirror"),
+        ("video_tuning", "selfie_video_mirror", "video_audio_source"),
         "enter_advanced_video",
         "skip_advanced_video",
     )
@@ -1227,7 +1327,29 @@ def patch_settings(decoded, stock_version, patch_version):
         "camera",
         False,
     )
-    prefs += "    :skip_video_selfie_mirror\n    :skip_advanced_video\n"
+    prefs += "    :skip_video_selfie_mirror\n"
+    prefs += check_patch_jump("video_audio_source", "skip_video_audio_source")
+    prefs += add_list(
+        "pref_video_audio_source_key",
+        "tomte_pref_video_audio_src_title",
+        "video",
+        (
+            "tomte_pref_video_audio_src_l0",
+            "tomte_pref_video_audio_src_l1",
+            "tomte_pref_video_audio_src_l2",
+            "tomte_pref_video_audio_src_l3",
+            "tomte_pref_video_audio_src_l4",
+        ),
+        ("stock", "unprocessed", "camcorder", "mic", "voice"),
+        (
+            "tomte_pref_video_audio_src_d0",
+            "tomte_pref_video_audio_src_d1",
+            "tomte_pref_video_audio_src_d2",
+            "tomte_pref_video_audio_src_d3",
+            "tomte_pref_video_audio_src_d4",
+        ),
+    )
+    prefs += "    :skip_video_audio_source\n    :skip_advanced_video\n"
 
     prefs += check_any_patch_jump(
         (
@@ -1236,6 +1358,7 @@ def patch_settings(decoded, stock_version, patch_version):
             "motion_photo_length",
             "motion_photo_stabilization",
             "motion_photo_rapid_shots",
+            "motion_photo_tilt_stop",
         ),
         "enter_motion_photo",
         "skip_motion_photo",
@@ -1354,7 +1477,16 @@ def patch_settings(decoded, stock_version, patch_version):
         "camera",
         True,
     )
-    prefs += "    :skip_mp_rapid\n    :skip_motion_photo\n\n"
+    prefs += "    :skip_mp_rapid\n"
+    prefs += check_patch_jump("motion_photo_tilt_stop", "skip_mp_tilt_stop")
+    prefs += add_switch(
+        "pref_motion_photo_stop_on_tilt_key",
+        "tomte_pref_mp_tilt_stop_title",
+        "tomte_pref_mp_tilt_stop_desc",
+        "stabilization",
+        True,
+    )
+    prefs += "    :skip_mp_tilt_stop\n    :skip_motion_photo\n\n"
 
     prefs += check_patch_jump("photo_timestamp", "skip_photo_timestamp")
     prefs += add_category("pref_category_photo_timestamp", None, PHOTO_CATEGORY, 3)

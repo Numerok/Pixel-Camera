@@ -19,6 +19,7 @@ public final class TomteMotionPhotoHelper {
     private static final String PATCH_LENGTH = "motion_photo_length";
     private static final String PATCH_STABILIZATION = "motion_photo_stabilization";
     private static final String PATCH_RAPID_SHOTS = "motion_photo_rapid_shots";
+    private static final String PATCH_TILT_STOP = "motion_photo_tilt_stop";
     private static final String PATCH_CONTINUOUS_META = "motion_photo_continuous_metadata";
 
     private static final String PREF_AUDIO = "pref_motion_photo_audio_key";
@@ -28,6 +29,7 @@ public final class TomteMotionPhotoHelper {
     private static final String PREF_POST = "pref_motion_photo_post_key";
     private static final String PREF_STAB = "pref_motion_photo_stab_key";
     private static final String PREF_RAPID = "pref_motion_photo_rapid_key";
+    private static final String PREF_STOP_ON_TILT = "pref_motion_photo_stop_on_tilt_key";
 
     private static final String GCAMERA_NS = "http://ns.google.com/photos/1.0/camera/";
 
@@ -424,6 +426,27 @@ public final class TomteMotionPhotoHelper {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    public static boolean shouldStopOnTilt() {
+        try {
+            if (!TomteInitHelper.isPatchEnabled(PATCH_TILT_STOP)) {
+                return false;
+            }
+            return getBooleanPref(PREF_STOP_ON_TILT, true);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isTiltStopReason(Object reason) {
+        if (!(reason instanceof Enum)) {
+            return false;
+        }
+        String name = ((Enum<?>) reason).name();
+        return "ADAPTIVE_DISTANCE".equals(name)
+                || "MOTION_BLUR".equals(name)
+                || "ROTATION".equals(name);
     }
 
     // ---- Continuous Playback XMP Metadata ----

@@ -440,6 +440,18 @@ public final class Tomte3aLockHelper
         return container == null || container.getVisibility() != View.VISIBLE;
     }
 
+    // ---- Manual Focus slider compatibility (smali/qgv.smali) ----
+
+    public static void onManualFocusChanged(float distance) {
+        if (distance >= 0.0f && !Float.isNaN(distance) && !Float.isInfinite(distance)) {
+            sLastFocusDistance = distance;
+            if (sAfLocked) {
+                sLockedFocusDistance = distance;
+                Log.i(LOG_TAG, "Manual focus updated while AF locked: dist=" + distance);
+            }
+        }
+    }
+
     // ---- Camera2 Frame Result hook (smali/qsz.smali) ----
 
     public static void onFrameResult(String cameraId, float focusDistance, float focalLength) {
@@ -527,6 +539,19 @@ public final class Tomte3aLockHelper
             }
 
             if (sAfLocked) {
+                // Respect manual Focus slider writes instead of overwriting them.
+                try {
+                    Integer reqMode = builder.get(CaptureRequest.CONTROL_AF_MODE);
+                    Float reqDist = builder.get(CaptureRequest.LENS_FOCUS_DISTANCE);
+                    if (reqMode != null && reqMode.intValue() == 0
+                            && reqDist != null && reqDist.floatValue() >= 0.0f
+                            && !Float.isNaN(reqDist.floatValue())
+                            && !Float.isInfinite(reqDist.floatValue())
+                            && Math.abs(reqDist.floatValue() - sLockedFocusDistance) > 0.001f) {
+                        sLockedFocusDistance = reqDist.floatValue();
+                    }
+                } catch (Throwable ignored) {
+                }
                 float dist = sLockedFocusDistance;
                 if (dist >= 0.0f) {
                     builder.set(CaptureRequest.CONTROL_AF_MODE, Integer.valueOf(0));
