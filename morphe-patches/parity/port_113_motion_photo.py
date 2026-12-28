@@ -38,6 +38,7 @@ MOTION_PHOTO_CLASSES2_RELOCATE = (
     "qve.smali",
     "qdi.smali",
     "rxu.smali",
+    "igs.smali",
     "myq.smali",
     "ngi.smali",
 )
@@ -1325,6 +1326,74 @@ def patch_camera_extras(decoded):
             "    invoke-interface {p2, v0}, Luwc;->a(Ljava/lang/Object;)V\n\n"
             "    :tomte_odr_skip_ae_lock",
             ".method public final t(FZLtcl;)V",
+        )
+
+    # 1c. v1.3.4: Legacy DualEV (enable_twilight=false) emits frozen absolute TETs via
+    #     ExperimentalKeys.REQUEST_LIVE_HDR_SETTINGS, hard-pinning exposure in the HAL even when
+    #     CONTROL_AE_LOCK=false. Emit stock Twilight zero-TET payload [0,0,0,lux,0,0] while keeping
+    #     CONTROL_AE_EXPOSURE_COMPENSATION active, stop clamping center EV 0 to -1, and suppress the
+    #     misleading yellow AE-locked focus-ring icon in Ligs.a(true).
+    pwf = decoded / "smali/pwf.smali"
+    if qdi_call not in pwf.read_text(encoding="utf-8"):
+        replace_once(
+            pwf,
+            "    const/4 v0, 0x0\n\n"
+            "    invoke-static {v0}, Ljava/lang/Float;->valueOf(F)Ljava/lang/Float;\n\n"
+            "    move-result-object v0\n\n"
+            "    iget v1, p0, Lqcb;->b:F",
+            "    const/4 v0, 0x0\n\n"
+            "    invoke-static {v0}, Ljava/lang/Float;->valueOf(F)Ljava/lang/Float;\n\n"
+            "    move-result-object v0\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v1\n\n"
+            "    if-eqz v1, :tomte_pwf_stock\n\n"
+            "    invoke-static {p1}, Ljava/lang/Float;->valueOf(F)Ljava/lang/Float;\n\n"
+            "    move-result-object v3\n\n"
+            "    move-object v1, v0\n\n"
+            "    move-object v2, v0\n\n"
+            "    move-object v4, v0\n\n"
+            "    move-object v5, v0\n\n"
+            "    invoke-static/range {v0 .. v5}, Lyuu;->q(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Lyuu;\n\n"
+            "    move-result-object p0\n\n"
+            "    return-object p0\n\n"
+            "    :tomte_pwf_stock\n"
+            "    iget v1, p0, Lqcb;->b:F",
+            ".method public static b(Lqcb;F)Lyuu;",
+        )
+
+    qcc = decoded / "smali/qcc.smali"
+    if qdi_call not in qcc.read_text(encoding="utf-8"):
+        replace_once(
+            qcc,
+            "    if-nez p2, :cond_1\n\n"
+            "    const/4 p2, -0x1\n\n"
+            "    :cond_1\n"
+            "    move v5, p2",
+            "    if-nez p2, :cond_1\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result p1\n\n"
+            "    if-nez p1, :cond_1\n\n"
+            "    const/4 p2, -0x1\n\n"
+            "    :cond_1\n"
+            "    move v5, p2",
+            ".method public final declared-synchronized a(FF)Lqcb;",
+        )
+
+    igs = decoded / "smali_classes2/igs.smali"
+    if qdi_call not in igs.read_text(encoding="utf-8"):
+        replace_once(
+            igs,
+            "    .locals 2\n\n"
+            "    iget-object p0, p0, Ligs;->a:Ligu;",
+            "    .locals 2\n\n"
+            "    if-eqz p1, :tomte_igs_stock\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :tomte_igs_stock\n\n"
+            "    return-void\n\n"
+            "    :tomte_igs_stock\n"
+            "    iget-object p0, p0, Ligs;->a:Ligu;",
+            ".method public final a(Z)V",
         )
 
     # 3. Disable automatic face brightening (HDR+ AeShotParams + PortraitRequest).
