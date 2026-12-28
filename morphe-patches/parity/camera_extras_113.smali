@@ -22,8 +22,20 @@
 
 .field private static final PREF_VIDEO_AUDIO_SOURCE:Ljava/lang/String; = "pref_video_audio_source_key"
 
+.field private static volatile sLastLoggedBrightnessOffset:I
+
 
 # direct methods
+.method static constructor <clinit>()V
+    .locals 1
+
+    const/4 v0, -0x1
+
+    sput v0, Lcom/google/android/patch/cameralooks/TomteCameraExtrasHelper;->sLastLoggedBrightnessOffset:I
+
+    return-void
+.end method
+
 .method private constructor <init>()V
     .locals 0
 
@@ -347,9 +359,8 @@
 .end method
 
 .method public static isBrightnessOffsetModeEnabled()Z
-    .locals 2
+    .locals 3
 
-    .line 75
     const/4 v0, 0x0
 
     :try_start_0
@@ -363,7 +374,6 @@
 
     const-string v1, "pref_brightness_offset_mode_key"
 
-    .line 76
     invoke-static {v1, v0}, Lcom/google/android/patch/cameralooks/TomteCameraExtrasHelper;->getBoolPref(Ljava/lang/String;Z)Z
 
     move-result v1
@@ -374,20 +384,33 @@
 
     const/4 v0, 0x1
 
-    goto :goto_0
-
     :cond_0
-    nop
-
-    .line 75
-    :goto_0
-    return v0
-
-    .line 77
     :catchall_0
-    move-exception v1
+    sget v1, Lcom/google/android/patch/cameralooks/TomteCameraExtrasHelper;->sLastLoggedBrightnessOffset:I
 
-    .line 78
+    if-eq v0, v1, :cond_ret
+
+    sput v0, Lcom/google/android/patch/cameralooks/TomteCameraExtrasHelper;->sLastLoggedBrightnessOffset:I
+
+    :try_start_1
+    const-string v1, "TomteExtras"
+
+    if-eqz v0, :cond_log_false
+
+    const-string v2, "brightnessOffset=true"
+
+    goto :goto_log
+
+    :cond_log_false
+    const-string v2, "brightnessOffset=false"
+
+    :goto_log
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+    :try_end_1
+    .catchall {:try_start_1 .. :try_end_1} :catchall_1
+
+    :catchall_1
+    :cond_ret
     return v0
 .end method
 

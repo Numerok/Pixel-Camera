@@ -1238,9 +1238,26 @@ def patch_camera_extras(decoded):
     """Apply v1.3.0 extras: brightness offset mode, disable face brightening, extra HDR+ denoise, video AudioSource."""
     decoded = Path(decoded)
 
-    # 1. Brightness exposure offset mode (qdi.smali + rxu.smali: skip AE lock when dragging Brightness slider).
-    qdi = decoded / "smali_classes2/qdi.smali"
+    # 1. Brightness exposure offset mode (odl.smali + qdi.smali + rxu.smali: skip AE lock when dragging Brightness slider).
     qdi_call = f"{EXTRAS_HELPER}->isBrightnessOffsetModeEnabled()Z"
+    odl = decoded / "smali/odl.smali"
+    if qdi_call not in odl.read_text(encoding="utf-8"):
+        replace_once(
+            odl,
+            "    .locals 1\n\n"
+            "    iget-boolean v0, p0, Lodl;->c:Z",
+            "    .locals 1\n\n"
+            "    if-eqz p1, :tomte_odl_stock\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :tomte_odl_stock\n\n"
+            "    return-void\n\n"
+            "    :tomte_odl_stock\n"
+            "    iget-boolean v0, p0, Lodl;->c:Z",
+            ".method public final c(Z)V",
+        )
+
+    qdi = decoded / "smali_classes2/qdi.smali"
     if qdi_call not in qdi.read_text(encoding="utf-8"):
         replace_once(
             qdi,

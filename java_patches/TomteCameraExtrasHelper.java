@@ -26,6 +26,8 @@ public final class TomteCameraExtrasHelper {
     private static final String PATCH_VIDEO_AUDIO_SOURCE = "video_audio_source";
     private static final String PREF_VIDEO_AUDIO_SOURCE = "pref_video_audio_source_key";
 
+    private static volatile int sLastLoggedBrightnessOffset = -1;
+
     private TomteCameraExtrasHelper() {
     }
 
@@ -71,12 +73,21 @@ public final class TomteCameraExtrasHelper {
     // ---- 1. Brightness exposure offset mode ----
 
     public static boolean isBrightnessOffsetModeEnabled() {
+        boolean enabled = false;
         try {
-            return TomteInitHelper.isPatchEnabled(PATCH_BRIGHTNESS_OFFSET)
+            enabled = TomteInitHelper.isPatchEnabled(PATCH_BRIGHTNESS_OFFSET)
                     && getBoolPref(PREF_BRIGHTNESS_OFFSET, false);
         } catch (Throwable ignored) {
-            return false;
         }
+        int state = enabled ? 1 : 0;
+        if (state != sLastLoggedBrightnessOffset) {
+            sLastLoggedBrightnessOffset = state;
+            try {
+                Log.i(LOG_TAG, "brightnessOffset=" + enabled);
+            } catch (Throwable ignored) {
+            }
+        }
+        return enabled;
     }
 
     // ---- 3. Disable automatic face brightening ----
