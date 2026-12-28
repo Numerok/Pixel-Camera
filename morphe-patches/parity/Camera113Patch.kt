@@ -8,6 +8,7 @@ import app.morphe.patcher.patch.ResourcePatchContext
 import app.morphe.patcher.patch.rawResourcePatch
 import com.reandroid.json.JSONArray
 import com.reandroid.json.JSONObject
+import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -38,6 +39,84 @@ private fun resource(path: String): InputStream =
     object {}.javaClass.classLoader.getResourceAsStream("camera-11.3/$path")
         ?: throw PatchException("Missing Camera 11.3 patch resource $path")
 
+private fun resourceOrNull(path: String): InputStream? =
+    object {}.javaClass.classLoader.getResourceAsStream("camera-11.3/$path")
+
+private fun applyDelta(source: ByteArray, deltaStream: InputStream): ByteArray {
+    DataInputStream(deltaStream.buffered()).use { dis ->
+        val m0 = dis.readUnsignedByte()
+        val m1 = dis.readUnsignedByte()
+        val m2 = dis.readUnsignedByte()
+        val m3 = dis.readUnsignedByte()
+        if (m0 != 'T'.code || m1 != 'D'.code || m2 != 'L'.code || m3 != 'T'.code) {
+            throw PatchException("Invalid TDLT magic header")
+        }
+        val version = dis.readUnsignedByte()
+        if (version != 1 && version != 2) {
+            throw PatchException("Unsupported TDLT version $version")
+        }
+        val targetSize = dis.readInt()
+        if (targetSize < 0) {
+            throw PatchException("Invalid TDLT target size $targetSize")
+        }
+        val expectedSha = ByteArray(32)
+        dis.readFully(expectedSha)
+
+        val out = ByteArray(targetSize)
+        val chunk = ByteArray(65536)
+        var pos = 0
+        while (true) {
+            val opcode = dis.readUnsignedByte()
+            if (opcode == 0x00) {
+                break
+            } else if (opcode == 0x01) {
+                val srcOff = dis.readInt()
+                val len = dis.readInt()
+                if (srcOff < 0 || len < 0 || srcOff > source.size - len || pos > targetSize - len) {
+                    throw PatchException("TDLT COPY out of bounds (srcOff=$srcOff, len=$len, pos=$pos, src=${source.size}, dst=$targetSize)")
+                }
+                System.arraycopy(source, srcOff, out, pos, len)
+                pos += len
+            } else if (opcode == 0x02) {
+                val len = dis.readInt()
+                if (len < 0 || pos > targetSize - len) {
+                    throw PatchException("TDLT INSERT out of bounds (len=$len, pos=$pos, dst=$targetSize)")
+                }
+                dis.readFully(out, pos, len)
+                pos += len
+            } else if (opcode == 0x03) {
+                val srcOff = dis.readInt()
+                val len = dis.readInt()
+                if (srcOff < 0 || len < 0 || srcOff > source.size - len || pos > targetSize - len) {
+                    throw PatchException("TDLT ADD out of bounds (srcOff=$srcOff, len=$len, pos=$pos, src=${source.size}, dst=$targetSize)")
+                }
+                var remaining = len
+                var sIdx = srcOff
+                while (remaining > 0) {
+                    val toRead = if (remaining < chunk.size) remaining else chunk.size
+                    dis.readFully(chunk, 0, toRead)
+                    for (i in 0 until toRead) {
+                        out[pos + i] = ((source[sIdx + i].toInt() + chunk[i].toInt()) and 0xFF).toByte()
+                    }
+                    sIdx += toRead
+                    pos += toRead
+                    remaining -= toRead
+                }
+            } else {
+                throw PatchException("Unknown TDLT opcode $opcode")
+            }
+        }
+        if (pos != targetSize) {
+            throw PatchException("TDLT size mismatch (got $pos, expected $targetSize)")
+        }
+        val actualSha = MessageDigest.getInstance("SHA-256").digest(out)
+        if (!actualSha.contentEquals(expectedSha)) {
+            throw PatchException("TDLT SHA-256 mismatch")
+        }
+        return out
+    }
+}
+
 private fun digest(file: File): String {
     val sha = MessageDigest.getInstance("SHA-256")
     file.inputStream().use { input ->
@@ -52,8 +131,48 @@ private fun digest(file: File): String {
 }
 
 private fun unpackResourcesZip(apkRoot: File) {
-    apkRoot.resolve("res").deleteRecursively()
     val canonicalRoot = apkRoot.canonicalPath + File.separator
+    val copyMap = ArrayList<Pair<File, String>>()
+    val stockCache = HashMap<String, ByteArray>()
+    resourceOrNull("res-copy-map.txt")?.use { stream ->
+        stream.bufferedReader().useLines { lines ->
+            lines.map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
+                val parts = line.split('\t')
+                if (parts.size != 2) {
+                    throw PatchException("Invalid res-copy-map.txt line: $line")
+                }
+                val target = apkRoot.resolve(parts[0])
+                val stock = apkRoot.resolve(parts[1])
+                if (!target.canonicalPath.startsWith(canonicalRoot) || !stock.canonicalPath.startsWith(canonicalRoot)) {
+                    throw PatchException("Unsafe res-copy-map path: $line")
+                }
+                if (parts[1] !in stockCache) {
+                    if (!stock.isFile) {
+                        throw PatchException("Missing stock resource for res-copy-map: ${parts[1]}")
+                    }
+                    stockCache[parts[1]] = stock.readBytes()
+                }
+                copyMap.add(target to parts[1])
+            }
+        }
+    }
+    resourceOrNull("deleted-resources.txt")?.use { stream ->
+        stream.bufferedReader().useLines { lines ->
+            lines.map { it.trim() }.filter { it.isNotEmpty() }.forEach { relPath ->
+                val target = apkRoot.resolve(relPath)
+                if (!target.canonicalPath.startsWith(canonicalRoot)) {
+                    throw PatchException("Unsafe deleted resource path $relPath")
+                }
+                if (target.isFile) {
+                    target.delete()
+                }
+            }
+        }
+    }
+    for ((target, stockPath) in copyMap) {
+        target.parentFile?.mkdirs()
+        target.writeBytes(stockCache[stockPath]!!)
+    }
     resource("resources.zip").use { stream ->
         ZipInputStream(stream).use { zip ->
             while (true) {
@@ -115,22 +234,43 @@ private val pixelCamera113CorePatch = rawResourcePatch(
         )
         val missing = required.firstOrNull { it !in entries }
         if (missing != null) throw PatchException("Missing $missing. Select the complete Pixel Camera 11.3 APKM.")
-        val files = resource("stock-dex-sha256.txt").bufferedReader().use { it.readLines() }.map { line ->
-            val (name, sha) = line.split('\t')
-            val file = get(name)
-            if (digest(file) != sha) throw PatchException("Unexpected $name. Select the supported Pixel Camera 11.3 APKM.")
-            name to file
-        }
+        resource("stock-dex-sha256.txt").bufferedReader().use { it.readLines() }
+            .map { it.trim() }.filter { it.isNotEmpty() }
+            .forEach { line ->
+                val (name, sha) = line.split('\t')
+                val file = get(name)
+                if (digest(file) != sha) throw PatchException("Unexpected $name. Select the supported Pixel Camera 11.3 APKM.")
+            }
         val workspace = get("AndroidManifest.xml").parentFile
         val apkRoot = get("pinlist.meta").parentFile
+        val deltaLines = resource("deltas.txt").bufferedReader().use { reader ->
+            reader.readLines().map { it.trim() }.filter { it.isNotEmpty() }
+        }
+        val deltas = deltaLines.map { line ->
+            val parts = line.split('\t')
+            if (parts.size != 3) throw PatchException("Invalid deltas.txt line: $line")
+            Triple(parts[0], parts[1], parts[2])
+        }
+        val sourceCache = HashMap<String, ByteArray>()
+        for ((_, sourceEntry, _) in deltas) {
+            if (sourceEntry !in sourceCache) {
+                val srcFile = if (sourceEntry in entries) get(sourceEntry) else apkRoot.resolve(sourceEntry)
+                if (!srcFile.isFile) throw PatchException("Missing delta source $sourceEntry")
+                sourceCache[sourceEntry] = srcFile.readBytes()
+            }
+        }
+        for ((targetEntry, sourceEntry, deltaName) in deltas) {
+            val sourceBytes = sourceCache[sourceEntry]!!
+            val patchedBytes = resource(deltaName).use { stream -> applyDelta(sourceBytes, stream) }
+            val targetFile = if (targetEntry in entries) get(targetEntry) else apkRoot.resolve(targetEntry)
+            targetFile.parentFile?.mkdirs()
+            targetFile.writeBytes(patchedBytes)
+        }
         unpackResourcesZip(apkRoot)
         updateUncompressedFiles(workspace)
         val library = apkRoot.resolve(looksLibrary)
         library.parentFile.mkdirs()
         resource(looksLibrary).use { input -> library.outputStream().use { input.copyTo(it) } }
-        files.forEach { (name, file) ->
-            resource(name).use { input -> file.outputStream().use { input.copyTo(it) } }
-        }
         val configFile = apkRoot.resolve(enabledPatchesAsset)
         configFile.parentFile?.mkdirs()
         configFile.writeText("")

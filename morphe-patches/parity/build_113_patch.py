@@ -7,6 +7,7 @@ import hashlib
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -42,7 +43,7 @@ STOCK_PACKAGE = "com.google.android.GoogleCamera"
 MORPHE_PACKAGE = "com.google.android.GoogleCamera.morphe"
 ENG_PACKAGE = "com.google.android.GoogleCameraEng"
 STOCK_VERSION = "11.3.038.1025013078.20"
-PATCH_VERSION = "1.3.5"
+PATCH_VERSION = "1.3.6"
 LOOKS_LIBRARY = "lib/arm64-v8a/libpropatcher.so"
 DEX_DIRS = {
     "classes.dex": "smali",
@@ -284,6 +285,222 @@ def find_sdk_tool(name):
     return found
 
 
+TDLT_MAGIC = b"TDLT"
+TDLT_VERSION = 2
+TDLT_COPY = 0x01
+TDLT_INSERT = 0x02
+TDLT_ADD = 0x03
+TDLT_END = 0x00
+
+
+def _match_forward(source, s_pos, target, t_pos):
+    limit = min(len(source) - s_pos, len(target) - t_pos)
+    matched = 0
+    for step in (1024, 64, 8):
+        while matched + step <= limit and source[s_pos + matched:s_pos + matched + step] == target[t_pos + matched:t_pos + matched + step]:
+            matched += step
+    while matched < limit and source[s_pos + matched] == target[t_pos + matched]:
+        matched += 1
+    return matched
+
+
+def _extend_fuzzy_forward(source, s_pos, target, t_pos, slack=24):
+    """Extend forward across low-mismatch runs (+1 match / -1 mismatch).
+
+    Returns (length, mismatches) trimmed back to the peak score.
+    """
+    limit = min(len(source) - s_pos, len(target) - t_pos)
+    score = 0
+    best_score = 0
+    best_len = 0
+    mismatches = 0
+    best_mismatches = 0
+    i = 0
+    while i < limit:
+        # Fast-skip identical 64-byte chunks.
+        if i + 64 <= limit and source[s_pos + i:s_pos + i + 64] == target[t_pos + i:t_pos + i + 64]:
+            score += 64
+            i += 64
+            if score >= best_score:
+                best_score = score
+                best_len = i
+                best_mismatches = mismatches
+            continue
+        if source[s_pos + i] == target[t_pos + i]:
+            score += 1
+            if score >= best_score:
+                best_score = score
+                best_len = i + 1
+                best_mismatches = mismatches
+        else:
+            score -= 1
+            mismatches += 1
+            if best_score - score > slack:
+                break
+        i += 1
+    return best_len, best_mismatches
+
+
+def _extend_fuzzy_backward(source, s_pos, target, t_pos, lit_start, slack=24):
+    """Extend backward into pending literals (+1 match / -1 mismatch).
+
+    Returns (back_len, mismatches) trimmed back to the peak score.
+    """
+    limit = min(s_pos, t_pos - lit_start)
+    score = 0
+    best_score = 0
+    best_len = 0
+    mismatches = 0
+    best_mismatches = 0
+    i = 1
+    while i <= limit:
+        if source[s_pos - i] == target[t_pos - i]:
+            score += 1
+            if score >= best_score:
+                best_score = score
+                best_len = i
+                best_mismatches = mismatches
+        else:
+            score -= 1
+            mismatches += 1
+            if best_score - score > slack:
+                break
+        i += 1
+    return best_len, best_mismatches
+
+
+def make_tdlt(source: bytes, target: bytes, block: int = 16, step: int = 8, max_bucket: int = 4, slack: int = 24) -> bytes:
+    """Encode target relative to source using TDLT v2 (COPY + INSERT + fuzzy ADD)."""
+    src_len = len(source)
+    tgt_len = len(target)
+    table = {}
+    if src_len >= block:
+        for off in range(0, src_len - block + 1, step):
+            key = source[off:off + block]
+            bucket = table.get(key)
+            if bucket is None:
+                table[key] = [off]
+            elif len(bucket) < max_bucket:
+                bucket.append(off)
+
+    out = bytearray()
+    out.extend(TDLT_MAGIC)
+    out.extend(struct.pack(">BI", TDLT_VERSION, tgt_len))
+    out.extend(hashlib.sha256(target).digest())
+
+    lit_start = 0
+    pos = 0
+    end_limit = tgt_len - block
+    while pos <= end_limit:
+        candidates = table.get(target[pos:pos + block])
+        if candidates is None:
+            pos += 1
+            continue
+        best_exact = 0
+        best_src = -1
+        for cand in candidates:
+            m_len = _match_forward(source, cand + block, target, pos + block) + block
+            if m_len > best_exact:
+                best_exact = m_len
+                best_src = cand
+        if best_exact < block:
+            pos += 1
+            continue
+
+        # Fuzzy extension across shifted DEX IDs / minor differences.
+        fwd_len, fwd_mis = _extend_fuzzy_forward(
+            source, best_src + best_exact, target, pos + best_exact, slack=slack
+        )
+        back_len, back_mis = _extend_fuzzy_backward(
+            source, best_src, target, pos, lit_start, slack=slack
+        )
+        match_t = pos - back_len
+        match_s = best_src - back_len
+        total_len = back_len + best_exact + fwd_len
+        total_mis = back_mis + fwd_mis
+
+        if match_t > lit_start:
+            lit = target[lit_start:match_t]
+            out.append(TDLT_INSERT)
+            out.extend(struct.pack(">I", len(lit)))
+            out.extend(lit)
+        if total_mis == 0:
+            out.append(TDLT_COPY)
+            out.extend(struct.pack(">II", match_s, total_len))
+        else:
+            t_slice = target[match_t:match_t + total_len]
+            s_slice = source[match_s:match_s + total_len]
+            diff = bytes((a - b) & 0xFF for a, b in zip(t_slice, s_slice))
+            out.append(TDLT_ADD)
+            out.extend(struct.pack(">II", match_s, total_len))
+            out.extend(diff)
+        pos = match_t + total_len
+        lit_start = pos
+
+    if lit_start < tgt_len:
+        lit = target[lit_start:tgt_len]
+        out.append(TDLT_INSERT)
+        out.extend(struct.pack(">I", len(lit)))
+        out.extend(lit)
+    out.append(TDLT_END)
+    return bytes(out)
+
+
+def apply_tdlt(source: bytes, delta: bytes) -> bytes:
+    """Decode and SHA-256 verify a TDLT v1/v2 binary delta."""
+    if len(delta) < 41 or delta[:4] != TDLT_MAGIC:
+        raise ValueError("Invalid TDLT magic")
+    version, target_size = struct.unpack_from(">BI", delta, 4)
+    if version not in (1, 2):
+        raise ValueError(f"Unsupported TDLT version: {version}")
+    expected_sha = delta[9:41]
+    pos = 41
+    out = bytearray()
+    while True:
+        if pos >= len(delta):
+            raise ValueError("Truncated TDLT stream")
+        opcode = delta[pos]
+        pos += 1
+        if opcode == TDLT_END:
+            break
+        if opcode == TDLT_COPY:
+            if pos + 8 > len(delta):
+                raise ValueError("Truncated TDLT COPY")
+            src_off, length = struct.unpack_from(">II", delta, pos)
+            pos += 8
+            if src_off + length > len(source) or len(out) + length > target_size:
+                raise ValueError("TDLT COPY out of bounds")
+            out.extend(source[src_off:src_off + length])
+        elif opcode == TDLT_INSERT:
+            if pos + 4 > len(delta):
+                raise ValueError("Truncated TDLT INSERT length")
+            length = struct.unpack_from(">I", delta, pos)[0]
+            pos += 4
+            if pos + length > len(delta) or len(out) + length > target_size:
+                raise ValueError("TDLT INSERT out of bounds")
+            out.extend(delta[pos:pos + length])
+            pos += length
+        elif opcode == TDLT_ADD:
+            if pos + 8 > len(delta):
+                raise ValueError("Truncated TDLT ADD")
+            src_off, length = struct.unpack_from(">II", delta, pos)
+            pos += 8
+            if src_off + length > len(source) or pos + length > len(delta) or len(out) + length > target_size:
+                raise ValueError("TDLT ADD out of bounds")
+            s_slice = source[src_off:src_off + length]
+            d_slice = delta[pos:pos + length]
+            out.extend((s + d) & 0xFF for s, d in zip(s_slice, d_slice))
+            pos += length
+        else:
+            raise ValueError(f"Unknown TDLT opcode: {opcode}")
+    if len(out) != target_size:
+        raise ValueError(f"TDLT size mismatch: got {len(out)}, expected {target_size}")
+    result = bytes(out)
+    if hashlib.sha256(result).digest() != expected_sha:
+        raise ValueError("TDLT SHA-256 verification failed")
+    return result
+
+
 def assemble_dexes(args, decoded, out_dir):
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, source_dir in DEX_DIRS.items():
@@ -426,9 +643,13 @@ def build(args):
         assemble_dexes(args, decoded, morphe_dex)
 
         dex_checksums = []
+        stock_entries = {}
         with ZipFile(args.stock_base) as stock:
+            stock_names = set(stock.namelist())
             for name in DEX_DIRS:
-                dex_checksums.append(f"{name}\t{hashlib.sha256(stock.read(name)).hexdigest()}\n")
+                data = stock.read(name)
+                stock_entries[name] = data
+                dex_checksums.append(f"{name}\t{hashlib.sha256(data).hexdigest()}\n")
 
         # 3. Compile Camera113Patch.kt -> dex (zero runtime arsclib calls) and pack .mpp.
         patch_jar = temp / "patch.jar"
@@ -445,17 +666,83 @@ def build(args):
             "--min-api", "31", "--lib", str(args.android_jar),
             "--classpath", str(args.patcher), "--output", str(android_patch), str(patch_jar),
         ], check=True)
+
+        # Diff resources against stock base.apk by path and SHA-256.
+        # resources.arsc MUST stay inside resources.zip because Morphe merges split modules
+        # before running patches, altering the runtime resources.arsc SHA-256.
         resources_zip_path = temp / "resources.zip"
         uncompressed_resources = []
-        with ZipFile(res_morphe_apk, "r") as res_zip, ZipFile(resources_zip_path, "w", compression=ZIP_DEFLATED, compresslevel=6) as rzip:
+        morphe_res_names = set()
+        res_copy_map = []
+        diffed_res_count = 0
+        kept_res_count = 0
+        copied_res_count = 0
+        with ZipFile(args.stock_base, "r") as stock, ZipFile(res_morphe_apk, "r") as res_zip, ZipFile(resources_zip_path, "w", compression=ZIP_DEFLATED, compresslevel=9) as rzip:
+            # Exclude case-colliding stock res/ paths (e.g. res/T8.xml vs res/t8.xml) from
+            # res-copy-map.txt so case-insensitive Windows/macOS filesystems never miss or alias them.
+            stock_lower_counts = {}
+            for sname in stock_names:
+                if sname.startswith("res/"):
+                    low = sname.lower()
+                    stock_lower_counts[low] = stock_lower_counts.get(low, 0) + 1
+            stock_res_by_sha = {}
+            for sname in sorted(stock_names):
+                if sname.startswith("res/") and stock_lower_counts.get(sname.lower(), 0) == 1:
+                    stock_res_by_sha.setdefault(hashlib.sha256(stock.read(sname)).digest(), sname)
             for info in res_zip.infolist():
-                if info.filename in ("AndroidManifest.xml", "resources.arsc") or info.filename.startswith("res/"):
-                    rzip.writestr(info.filename, res_zip.read(info.filename))
+                name = info.filename
+                if name == "resources.arsc":
+                    rzip.writestr(name, res_zip.read(name))
                     if info.compress_type == ZIP_STORED:
-                        uncompressed_resources.append(info.filename)
+                        uncompressed_resources.append(name)
+                    diffed_res_count += 1
+                    continue
+                if name == "AndroidManifest.xml" or name.startswith("res/"):
+                    morphe_res_names.add(name)
+                    if info.compress_type == ZIP_STORED:
+                        uncompressed_resources.append(name)
+                    payload = res_zip.read(name)
+                    if name in stock_names and stock.read(name) == payload:
+                        kept_res_count += 1
+                        continue
+                    if name.startswith("res/"):
+                        src_match = stock_res_by_sha.get(hashlib.sha256(payload).digest())
+                        if src_match is not None:
+                            res_copy_map.append(f"{name}\t{src_match}\n")
+                            copied_res_count += 1
+                            continue
+                    rzip.writestr(name, payload)
+                    diffed_res_count += 1
+        deleted_resources = sorted(
+            name for name in stock_names
+            if name.startswith("res/") and name not in morphe_res_names
+        )
+
+        # Build and self-verify TDLT v2 binary deltas for classes*.dex only.
+        delta_targets = [(name, (morphe_dex / name).read_bytes()) for name in DEX_DIRS]
+        delta_manifest = []
+        delta_blobs = {}
+        print(
+            f"[*] Resources diff: {diffed_res_count} changed/new, "
+            f"{kept_res_count} same-path unchanged, {copied_res_count} sha-matched copy-map, "
+            f"{len(deleted_resources)} deleted"
+        )
+        for target_name, target_bytes in delta_targets:
+            if target_name in stock_entries:
+                source_name = target_name
+            else:
+                source_name = "classes2.dex"
+            delta_name = f"{target_name}.tdlt"
+            delta_bytes = make_tdlt(stock_entries[source_name], target_bytes)
+            decoded_bytes = apply_tdlt(stock_entries[source_name], delta_bytes)
+            if decoded_bytes != target_bytes:
+                raise ValueError(f"TDLT round-trip mismatch for {target_name}")
+            delta_blobs[delta_name] = delta_bytes
+            delta_manifest.append(f"{target_name}\t{source_name}\t{delta_name}\n")
+            print(f"[*] TDLT {delta_name}: src={source_name} target={len(target_bytes):,}B delta={len(delta_bytes):,}B")
 
         bundle_path = temp / args.output.name
-        with ZipFile(bundle_path, "w", compression=ZIP_DEFLATED, compresslevel=6) as bundle:
+        with ZipFile(bundle_path, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
             bundle.writestr("META-INF/MANIFEST.MF", "\r\n".join([
                 "Manifest-Version: 1.0", "Name: Pixel Camera", f"Version: {PATCH_VERSION}",
                 "Source: https://github.com/Numerok/Pixel-Camera", "Author: Akshay Kadam / Numerok",
@@ -467,11 +754,14 @@ def build(args):
                         bundle.writestr(entry.filename, code.read(entry))
             bundle.write(android_patch / "classes.dex", "classes.dex")
             bundle.writestr(PAYLOAD + "stock-dex-sha256.txt", "".join(dex_checksums))
+            bundle.writestr(PAYLOAD + "deltas.txt", "".join(delta_manifest))
+            bundle.writestr(PAYLOAD + "deleted-resources.txt", "".join(f"{name}\n" for name in deleted_resources))
+            bundle.writestr(PAYLOAD + "res-copy-map.txt", "".join(res_copy_map))
             bundle.writestr(PAYLOAD + "uncompressed-resources.txt", "".join(f"{name}\n" for name in uncompressed_resources))
             bundle.write(resources_zip_path, PAYLOAD + "resources.zip")
             bundle.writestr(PAYLOAD + LOOKS_LIBRARY, looks_library)
-            for name in DEX_DIRS:
-                bundle.write(morphe_dex / name, PAYLOAD + name)
+            for delta_name, delta_bytes in delta_blobs.items():
+                bundle.writestr(PAYLOAD + delta_name, delta_bytes)
         bundle_path.replace(args.output)
 
         # 4. Assemble and sign the standalone GoogleCameraEng APK if requested.
