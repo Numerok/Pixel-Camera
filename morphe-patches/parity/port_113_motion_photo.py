@@ -1413,6 +1413,72 @@ def patch_camera_extras(decoded):
             ".method public final a(Z)V",
         )
 
+    # 1d. v1.3.7: Final Ligr.b (AE_LOCKED) writer in the entire APK:
+    #     Lodi.r -> Locs.b -> Lkml($cid=13) -> Lkyb($cid=3) -> Llwi.h(true) writes
+    #     Llwi.c = TRUE and pushes Ligr.b directly into Ligu.a -> Lifl.a -> Ligw.e().
+    lwi = decoded / "smali/lwi.smali"
+    if qdi_call not in lwi.read_text(encoding="utf-8"):
+        replace_once(
+            lwi,
+            "    .locals 2\n\n"
+            "    iget-object v0, p0, Llwi;->c:Luwc;",
+            "    .locals 2\n\n"
+            "    if-eqz p1, :tomte_lwi_stock\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :tomte_lwi_stock\n\n"
+            "    return-void\n\n"
+            "    :tomte_lwi_stock\n"
+            "    iget-object v0, p0, Llwi;->c:Luwc;",
+            ".method public final h(Z)V",
+        )
+
+    # Belt-and-suspenders: guard all 3 Ligw.e() (Ligr.b AE-only lock) calls in Lifl.a,
+    # leaving long-press AF/AE lock (Ligr.d -> Ligw.f()) completely untouched.
+    ifl = decoded / "smali/ifl.smali"
+    if qdi_call not in ifl.read_text(encoding="utf-8"):
+        replace_once(
+            ifl,
+            "    check-cast p0, Ligp;\n\n"
+            "    iget-object p0, p0, Ligp;->h:Ligw;\n\n"
+            "    invoke-interface {p0}, Ligw;->e()V\n\n"
+            "    return-void",
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-nez v0, :tomte_ifl_skip_e1\n\n"
+            "    check-cast p0, Ligp;\n\n"
+            "    iget-object p0, p0, Ligp;->h:Ligw;\n\n"
+            "    invoke-interface {p0}, Ligw;->e()V\n\n"
+            "    :tomte_ifl_skip_e1\n"
+            "    return-void",
+            ".method public final a(Ljava/lang/Object;)V",
+        )
+        replace_once(
+            ifl,
+            "    if-eqz v0, :cond_9\n\n"
+            "    invoke-interface {p0}, Ligw;->e()V\n\n"
+            "    return-void",
+            "    if-eqz v0, :cond_9\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-nez v0, :tomte_ifl_skip_e2\n\n"
+            "    invoke-interface {p0}, Ligw;->e()V\n\n"
+            "    :tomte_ifl_skip_e2\n"
+            "    return-void",
+            ".method public final a(Ljava/lang/Object;)V",
+        )
+        replace_once(
+            ifl,
+            "    :cond_11\n"
+            "    invoke-interface {p0}, Ligw;->e()V",
+            "    :cond_11\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-nez v0, :cond_12\n\n"
+            "    invoke-interface {p0}, Ligw;->e()V",
+            ".method public final a(Ljava/lang/Object;)V",
+        )
+
     # 3. Disable automatic face brightening (HDR+ AeShotParams + PortraitRequest).
     aais = decoded / "smali/aais.smali"
     fb_float_call = f"{EXTRAS_HELPER}->overrideFaceBrighteningFloat(F)F"
