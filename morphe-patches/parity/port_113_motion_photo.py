@@ -1307,8 +1307,36 @@ def patch_camera_extras(decoded):
             "    iget-object p2, p0, Lodi;->w:Luwc;\n\n"
             "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
             "    invoke-interface {p2, v0}, Luwc;->a(Ljava/lang/Object;)V\n\n"
-            "    :tomte_odi_skip_ae_lock",
+            "    goto :tomte_odi_ae_done\n\n"
+            "    :tomte_odi_skip_ae_lock\n"
+            "    iget-object p2, p0, Lodi;->f:Lelq;\n\n"
+            "    const/high16 v0, 0x3f000000    # 0.5f\n\n"
+            "    cmpl-float v0, p1, v0\n\n"
+            "    if-eqz v0, :tomte_odi_rst_off\n\n"
+            "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
+            "    goto :tomte_odi_rst_set\n\n"
+            "    :tomte_odi_rst_off\n"
+            "    sget-object v0, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;\n\n"
+            "    :tomte_odi_rst_set\n"
+            "    invoke-virtual {p2, v0}, Lelq;->i(Ljava/lang/Object;)V\n\n"
+            "    :tomte_odi_ae_done",
             ".method public final r(FZLtcl;)V",
+        )
+    if "tomte_odi_v_stock" not in odi.read_text(encoding="utf-8"):
+        replace_once(
+            odi,
+            "    .locals 4\n\n"
+            "    iget-object v0, p0, Lodi;->n:Lodl;",
+            "    .locals 4\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :tomte_odi_v_stock\n\n"
+            "    iget-object v0, p0, Lodi;->f:Lelq;\n\n"
+            "    sget-object v1, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;\n\n"
+            "    invoke-virtual {v0, v1}, Lelq;->i(Ljava/lang/Object;)V\n\n"
+            "    :tomte_odi_v_stock\n"
+            "    iget-object v0, p0, Lodi;->n:Lodl;",
+            ".method private final v()V",
         )
 
     odu = decoded / "smali/odu.smali"
@@ -1324,8 +1352,29 @@ def patch_camera_extras(decoded):
             "    iget-object p2, p0, Lodu;->x:Luwc;\n\n"
             "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
             "    invoke-interface {p2, v0}, Luwc;->a(Ljava/lang/Object;)V\n\n"
-            "    :tomte_odu_skip_ae_lock",
+            "    goto :tomte_odu_ae_done\n\n"
+            "    :tomte_odu_skip_ae_lock\n"
+            "    iget-object p2, p0, Lodu;->h:Lelq;\n\n"
+            "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
+            "    invoke-virtual {p2, v0}, Lelq;->i(Ljava/lang/Object;)V\n\n"
+            "    :tomte_odu_ae_done",
             ".method public final r(FZLtcl;)V",
+        )
+    if "tomte_odu_v_stock" not in odu.read_text(encoding="utf-8"):
+        replace_once(
+            odu,
+            "    .locals 2\n\n"
+            "    iget-object v0, p0, Lodu;->q:Lodl;",
+            "    .locals 2\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :tomte_odu_v_stock\n\n"
+            "    iget-object v0, p0, Lodu;->h:Lelq;\n\n"
+            "    sget-object v1, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;\n\n"
+            "    invoke-virtual {v0, v1}, Lelq;->i(Ljava/lang/Object;)V\n\n"
+            "    :tomte_odu_v_stock\n"
+            "    iget-object v0, p0, Lodu;->q:Lodl;",
+            ".method public final v()V",
         )
 
     odr = decoded / "smali/odr.smali"
@@ -1341,8 +1390,36 @@ def patch_camera_extras(decoded):
             "    iget-object p2, p0, Lodr;->o:Luwc;\n\n"
             "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
             "    invoke-interface {p2, v0}, Luwc;->a(Ljava/lang/Object;)V\n\n"
-            "    :tomte_odr_skip_ae_lock",
+            "    goto :tomte_odr_ae_done\n\n"
+            "    :tomte_odr_skip_ae_lock\n"
+            "    iget-object p2, p0, Lodr;->e:Lelq;\n\n"
+            "    const/high16 v0, 0x3f000000    # 0.5f\n\n"
+            "    cmpl-float v0, p1, v0\n\n"
+            "    if-eqz v0, :tomte_odr_rst_off\n\n"
+            "    sget-object v0, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n\n"
+            "    goto :tomte_odr_rst_set\n\n"
+            "    :tomte_odr_rst_off\n"
+            "    sget-object v0, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;\n\n"
+            "    :tomte_odr_rst_set\n"
+            "    invoke-virtual {p2, v0}, Lelq;->i(Ljava/lang/Object;)V\n\n"
+            "    :tomte_odr_ae_done",
             ".method public final t(FZLtcl;)V",
+        )
+    if "tomte_odr_v_stock" not in odr.read_text(encoding="utf-8"):
+        replace_once(
+            odr,
+            "    .locals 3\n\n"
+            "    iget-object v0, p0, Lodr;->u:Lodl;",
+            "    .locals 3\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :tomte_odr_v_stock\n\n"
+            "    iget-object v0, p0, Lodr;->e:Lelq;\n\n"
+            "    sget-object v1, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;\n\n"
+            "    invoke-virtual {v0, v1}, Lelq;->i(Ljava/lang/Object;)V\n\n"
+            "    :tomte_odr_v_stock\n"
+            "    iget-object v0, p0, Lodr;->u:Lodl;",
+            ".method public final e()V",
         )
 
     # 1c. v1.3.4: Legacy DualEV (enable_twilight=false) emits frozen absolute TETs via
@@ -1478,6 +1555,110 @@ def patch_camera_extras(decoded):
             "    invoke-interface {p0}, Ligw;->e()V",
             ".method public final a(Ljava/lang/Object;)V",
         )
+
+    # 1e. v1.3.8: Persist Brightness/Shadows/EV offset across pan-away and tap-to-focus
+    #     (only explicit Reset / drag back to 0.5f / mode switch clears Lpfy.b/c/d).
+    pfy = decoded / "smali/pfy.smali"
+    if qdi_call not in pfy.read_text(encoding="utf-8"):
+        replace_once(
+            pfy,
+            "    .locals 2\n\n"
+            "    iget-object v0, p0, Lpfy;->b:Luwc;",
+            "    .locals 2\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v0\n\n"
+            "    if-eqz v0, :tomte_pfy_stock\n\n"
+            "    iget-object v0, p0, Lpfy;->a:Luwc;\n\n"
+            "    sget-object v1, Ljava/lang/Boolean;->FALSE:Ljava/lang/Boolean;\n\n"
+            "    invoke-interface {v0, v1}, Luwc;->a(Ljava/lang/Object;)V\n\n"
+            "    return-void\n\n"
+            "    :tomte_pfy_stock\n"
+            "    iget-object v0, p0, Lpfy;->b:Luwc;",
+            ".method public final a()V",
+        )
+
+    qcc_txt = qcc.read_text(encoding="utf-8")
+    if "tomteHasActiveOffset()Z" not in qcc_txt:
+        replace_once(
+            qcc,
+            "    iget-boolean v1, p0, Lqcc;->e:Z\n\n"
+            "    if-nez v1, :cond_0\n\n"
+            "    const/4 v1, 0x0\n\n"
+            "    iput v1, p0, Lqcc;->k:I",
+            "    iget-boolean v1, p0, Lqcc;->e:Z\n\n"
+            "    if-nez v1, :cond_0\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v1\n\n"
+            "    if-eqz v1, :tomte_qcc_f_stock\n\n"
+            "    invoke-direct {p0}, Lqcc;->tomteHasActiveOffset()Z\n\n"
+            "    move-result v1\n\n"
+            "    if-eqz v1, :tomte_qcc_f_stock\n\n"
+            "    goto :cond_0\n\n"
+            "    :tomte_qcc_f_stock\n"
+            "    const/4 v1, 0x0\n\n"
+            "    iput v1, p0, Lqcc;->k:I",
+            ".method public final declared-synchronized f()V",
+        )
+        replace_once(
+            qcc,
+            "    iget-boolean v1, p0, Lqcc;->e:Z\n\n"
+            "    if-nez v1, :cond_0\n\n"
+            "    invoke-virtual {p0}, Lqcc;->i()Z",
+            "    iget-boolean v1, p0, Lqcc;->e:Z\n\n"
+            "    if-nez v1, :cond_0\n\n"
+            f"    invoke-static {{}}, {qdi_call}\n\n"
+            "    move-result v1\n\n"
+            "    if-eqz v1, :tomte_qcc_g_stock\n\n"
+            "    iget-object v1, p0, Lqcc;->v:Ljava/util/concurrent/atomic/AtomicBoolean;\n\n"
+            "    invoke-virtual {v1}, Ljava/util/concurrent/atomic/AtomicBoolean;->get()Z\n\n"
+            "    move-result v1\n\n"
+            "    if-eqz v1, :tomte_qcc_g_stock\n\n"
+            "    invoke-direct {p0}, Lqcc;->tomteHasActiveOffset()Z\n\n"
+            "    move-result v1\n\n"
+            "    if-eqz v1, :tomte_qcc_g_stock\n\n"
+            "    goto :cond_0\n\n"
+            "    :tomte_qcc_g_stock\n"
+            "    invoke-virtual {p0}, Lqcc;->i()Z",
+            ".method public final declared-synchronized g()V",
+        )
+        helper_method = (
+            "\n\n.method private final tomteHasActiveOffset()Z\n"
+            "    .locals 3\n\n"
+            "    const/4 v0, 0x0\n\n"
+            "    iget-object p0, p0, Lqcc;->f:Lpfy;\n\n"
+            "    if-nez p0, :cond_have_pfy\n\n"
+            "    return v0\n\n"
+            "    :cond_have_pfy\n"
+            "    const/high16 v1, -0x40800000    # -1.0f\n\n"
+            "    iget-object v2, p0, Lpfy;->c:Luwc;\n\n"
+            "    if-eqz v2, :cond_chk_d\n\n"
+            "    invoke-interface {v2}, Luwc;->d()Ljava/lang/Object;\n\n"
+            "    move-result-object v2\n\n"
+            "    check-cast v2, Ljava/lang/Float;\n\n"
+            "    if-eqz v2, :cond_chk_d\n\n"
+            "    invoke-virtual {v2}, Ljava/lang/Float;->floatValue()F\n\n"
+            "    move-result v2\n\n"
+            "    cmpl-float v2, v2, v1\n\n"
+            "    if-eqz v2, :cond_chk_d\n\n"
+            "    const/4 v0, 0x1\n\n"
+            "    return v0\n\n"
+            "    :cond_chk_d\n"
+            "    iget-object p0, p0, Lpfy;->d:Luwc;\n\n"
+            "    if-eqz p0, :cond_ret\n\n"
+            "    invoke-interface {p0}, Luwc;->d()Ljava/lang/Object;\n\n"
+            "    move-result-object p0\n\n"
+            "    check-cast p0, Ljava/lang/Float;\n\n"
+            "    if-eqz p0, :cond_ret\n\n"
+            "    invoke-virtual {p0}, Ljava/lang/Float;->floatValue()F\n\n"
+            "    move-result p0\n\n"
+            "    cmpl-float p0, p0, v1\n\n"
+            "    if-eqz p0, :cond_ret\n\n"
+            "    const/4 v0, 0x1\n\n"
+            "    :cond_ret\n"
+            "    return v0\n"
+            ".end method\n"
+        )
+        qcc.write_text(qcc.read_text(encoding="utf-8") + helper_method, encoding="utf-8")
 
     # 3. Disable automatic face brightening (HDR+ AeShotParams + PortraitRequest).
     aais = decoded / "smali/aais.smali"

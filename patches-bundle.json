@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-28T23:18:00",
-  "description": "Pixel Camera 11.3 (v1.3.7): Guard Llwi.h(true) (the final Ligr.b / AE_LOCKED writer) and Lifl.a's Ligw.e() AE-only lock calls in Brightness exposure offset mode so Quick Access Brightness never locks AE while preserving long-press AF/AE lock.",
-  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.3.7/morphe-patches-pixelcamera-1.3.7.mpp",
+  "created_at": "2026-12-29T11:39:00",
+  "description": "Pixel Camera 11.3 (v1.3.8): Preserve Brightness/Shadows/EV exposure offset across pan-away and tap-to-focus (guard Lpfy.a, Lqcc.f, Lqcc.g) and restore the Quick Access Reset button (Lodi/Lodu/Lodr LiveData) without re-introducing AE lock.",
+  "download_url": "https://github.com/Numerok/Pixel-Camera/releases/download/1.3.8/morphe-patches-pixelcamera-1.3.8.mpp",
   "signature_download_url": "",
-  "version": "1.3.7"
+  "version": "1.3.8"
 }
